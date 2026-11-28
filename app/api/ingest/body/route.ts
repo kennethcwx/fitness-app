@@ -54,7 +54,23 @@ export async function POST(request: Request) {
     body_fat_pct: fat,
     bmi,
   }
-  const { error } = await createAdminClient()
+  const admin = createAdminClient()
+
+  // Without a timestamp from the Shortcut, the same scale reading would be
+  // saved again on every run. Skip it if the latest reading from this source
+  // in the last 20 hours has the same weight and body fat.
+  if (!body.measured_at) {
+    const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString()
+    const { data: last } = await admin.from('body_measurements')
+      .select('weight_kg,body_fat_pct').eq('source', row.source).gte('measured_at', since)
+      .order('measured_at', { ascending: false }).limit(1).maybeSingle()
+    const same = (a: unknown, b: number | null) => (a == null && b == null) || (a != null && b != null && Math.abs(Number(a) - b) < 0.05)
+    if (last && same(last.weight_kg, weight) && same(last.body_fat_pct, fat)) {
+      return NextResponse.json({ ok: true, duplicate: true, saved: null })
+    }
+  }
+
+  const { error } = await admin
     .from('body_measurements')
     .upsert(row, { onConflict: 'source,measured_at', ignoreDuplicates: true })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
