@@ -63,6 +63,7 @@ export const ENDPOINTS = {
     ({ path: '/sleep-service/sleep/dailySleepSummariesByDate', params: { startDate: from, endDate: to } }),
   hrv: (from: string, to: string) => ({ path: `/hrv-service/hrv/daily/${from}/${to}`, params: {} }),
   vo2max: (from: string, to: string) => ({ path: `/metrics-service/metrics/maxmet/daily/${from}/${to}`, params: {} }),
+  weight: (from: string, to: string) => ({ path: `/weight-service/weight/range/${from}/${to}`, params: {} }),
   activities: (from: string, to: string) =>
     ({ path: '/activitylist-service/activities/search/activities', params: { startDate: from, endDate: to, limit: 100 } }),
 }
@@ -107,6 +108,21 @@ export function mapVo2max(data: unknown) {
     .map((m) => obj(m.generic))
     .filter((g) => g.calendarDate)
     .map((g) => ({ date: String(g.calendarDate), vo2max: num(g.vo2MaxPreciseValue ?? g.vo2MaxValue) }))
+}
+
+// Weights entered in or synced to Garmin Connect (grams). Kept as a backup
+// source next to the scale's Shortcut readings.
+export function mapWeights(data: unknown) {
+  return asList(obj(data).dailyWeightSummaries)
+    .map((d) => obj(d.latestWeight))
+    .filter((w) => num(w.weight) != null && num(w.timestampGMT) != null)
+    .map((w) => ({
+      measured_at: new Date(Number(w.timestampGMT)).toISOString(),
+      source: 'garmin',
+      weight_kg: Number(w.weight) / 1000,
+      body_fat_pct: num(w.bodyFat),
+      bmi: num(w.bmi),
+    }))
 }
 
 export function mapActivities(data: unknown) {

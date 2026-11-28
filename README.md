@@ -11,7 +11,7 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
 | 1 | Next.js PWA, Mix 1 design tokens (dark/light), single-user sign-in (email + password), database schema | Done |
 | 2 | Garmin sync: sleep, HRV, daily summary, VO2 max, activities, strength sets | Done |
 | 3 | Weigh-in endpoint for the iOS Shortcut | Done |
-| 4 | Meal logging with AI estimates | Next |
+| 4 | Meal logging: photo/text → AI estimate → edit → save; frequent meals; Diet day view; manual weight/waist | Done |
 | 5 | Train, Trends screens | Later |
 | 6 | Targets, muscle freshness, recomp check | Later |
 
@@ -40,6 +40,7 @@ The app signs in with email and password, so no emails are sent and no SMTP setu
    - `CRON_SECRET`, `INGEST_SECRET`: two different long random strings. Any password generator works.
    - `GARMIN_API_KEY`: from Garmin Connect Web → Personal API Key page
    - `APP_TIMEZONE`: `Asia/Singapore`
+   - `GEMINI_API_KEY`: from Google AI Studio (free tier), for meal estimates. Or `ANTHROPIC_API_KEY` for Claude.
 3. Deploy. Note the URL, e.g. `https://fitness-app-xxxx.vercel.app`.
 4. Back in Supabase → **Authentication → URL Configuration** → set **Site URL** to that URL.
 

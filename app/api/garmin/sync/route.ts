@@ -4,7 +4,7 @@ import { bearerMatches, isOwnerSession } from '@/lib/auth'
 import { addDays, localDate } from '@/lib/dates'
 import { env } from '@/lib/env'
 import {
-  ENDPOINTS, garminGet, mapActivities, mapDailySummaries, mapHrv, mapSleep, mapVo2max,
+  ENDPOINTS, garminGet, mapActivities, mapDailySummaries, mapHrv, mapSleep, mapVo2max, mapWeights,
 } from '@/lib/garmin'
 
 export const dynamic = 'force-dynamic'
@@ -66,6 +66,16 @@ export async function GET(request: Request) {
     }
     summary.activities = { status: actRes.status, rows: activities.length }
     summary.liftSets = { status: actRes.status, rows: liftSets.length }
+
+    const w = ENDPOINTS.weight(from, to)
+    const wRes = await garminGet(admin, 'weight', w.path, w.params)
+    const weights = wRes.status === 200 ? mapWeights(wRes.data) : []
+    if (weights.length) {
+      const { error } = await admin.from('body_measurements')
+        .upsert(weights, { onConflict: 'source,measured_at', ignoreDuplicates: true })
+      if (error) throw new Error('body_measurements: ' + error.message)
+    }
+    summary.weight = { status: wRes.status, rows: weights.length }
 
     await admin.rpc('keep_alive')
     return NextResponse.json({ ok: true, from, to, healthDays: health.size, summary })

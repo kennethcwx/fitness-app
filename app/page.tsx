@@ -98,7 +98,7 @@ export default async function TodayPage() {
           {!t.targets.kcal ? <p className="muted" style={{ fontSize: 12 }}>Targets appear after a week of Garmin calorie data.</p> : null}
         </section>
 
-        <section className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <a href="/body" className="card card-link" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div className="label">Weight · 7d avg</div>
             <div className="sub">BAND {t.weightBand[0]}–{t.weightBand[1]} KG{t.weight7d != null ? (inBand ? ' · IN' : ' · OUT') : ''}</div>
@@ -111,7 +111,7 @@ export default async function TodayPage() {
               </span>
             ) : null}
           </div>
-        </section>
+        </a>
       </main>
       <TabBar current="today" />
     </>
