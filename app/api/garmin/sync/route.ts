@@ -38,12 +38,25 @@ export async function GET(request: Request) {
       ['hrv', ENDPOINTS.hrv, mapHrv],
       ['vo2max', ENDPOINTS.vo2max, mapVo2max],
     ] as const
+    // Some Garmin endpoints reject long ranges (sleep fails past ~30 days),
+    // so long syncs are split into 28-day windows.
+    const windows: [string, string][] = []
+    for (let start = from; start <= to; start = addDays(start, 28)) {
+      const end = addDays(start, 27)
+      windows.push([start, end < to ? end : to])
+    }
     for (const [name, endpoint, mapper] of healthCalls) {
-      const { path, params } = endpoint(from, to)
-      const res = await garminGet(admin, name, path, params)
-      const rows = res.status === 200 ? mapper(res.data) : []
-      merge(rows)
-      summary[name] = { status: res.status, rows: rows.length }
+      let rowCount = 0
+      let status = 200
+      for (const [wFrom, wTo] of windows) {
+        const { path, params } = endpoint(wFrom, wTo)
+        const res = await garminGet(admin, name, path, params)
+        if (res.status !== 200) status = res.status
+        const rows = res.status === 200 ? mapper(res.data) : []
+        merge(rows)
+        rowCount += rows.length
+      }
+      summary[name] = { status, rows: rowCount }
     }
 
     // One upsert per day: rows carry different columns, and a bulk upsert
