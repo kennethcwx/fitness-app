@@ -49,7 +49,8 @@ export async function GET(request: Request) {
     // One upsert per day: rows carry different columns, and a bulk upsert
     // would write nulls over fields a day's row doesn't include.
     for (const [date, row] of health) {
-      await admin.from('daily_health').upsert({ ...row, date, updated_at: new Date().toISOString() }, { onConflict: 'date' })
+      const { error } = await admin.from('daily_health').upsert({ ...row, date, updated_at: new Date().toISOString() }, { onConflict: 'date' })
+      if (error) throw new Error('daily_health: ' + error.message)
     }
 
     const acts = ENDPOINTS.activities(from, to)

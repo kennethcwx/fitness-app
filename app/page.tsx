@@ -1,5 +1,5 @@
 import { TabBar } from '@/components/TabBar'
-import { formatHeaderDate } from '@/lib/dates'
+import { formatHeaderDate, localDate } from '@/lib/dates'
 import { getToday, isLift, isRun } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
@@ -13,8 +13,11 @@ function pace(sPerKm: number | null): string | null {
   return `${m}:${s} /km`
 }
 
-function daysAgo(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+function daysAgo(iso: string, today: string): string {
+  // Compare calendar days in the app timezone, not 24-hour periods.
+  const days = Math.round(
+    (new Date(today + 'T00:00:00Z').getTime() - new Date(localDate(new Date(iso)) + 'T00:00:00Z').getTime()) / 86_400_000,
+  )
   return days <= 0 ? 'TODAY' : days === 1 ? 'YESTERDAY' : `${days} DAYS AGO`
 }
 
@@ -75,7 +78,7 @@ export default async function TodayPage() {
           </section>
           <section className="card">
             <div className="label" style={{ color: 'var(--accent-text)' }}>Last lift</div>
-            <div className="big">{lift ? 'TODAY' : t.lastLift ? daysAgo(t.lastLift.start_time) : 'NONE YET'}</div>
+            <div className="big">{lift ? 'TODAY' : t.lastLift ? daysAgo(t.lastLift.start_time, t.date) : 'NONE YET'}</div>
             <div className="sub">{(lift ?? t.lastLift)?.name ?? '—'}</div>
           </section>
         </div>

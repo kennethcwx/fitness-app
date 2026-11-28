@@ -20,7 +20,7 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
 ### 1. Supabase
 
 1. Create a project at supabase.com. Region: Southeast Asia (Singapore).
-2. **SQL Editor** → paste all of `supabase/migrations/0001_init.sql` → Run.
+2. **SQL Editor** → run each file in `supabase/migrations/` in order (`0001`, `0002`, `0003`).
 3. In the SQL Editor, add yourself as the owner:
    ```sql
    insert into app_owner (email) values ('you@example.com');
