@@ -34,7 +34,7 @@ The app signs in with email and password, so no emails are sent and no SMTP setu
 ### 2. Vercel
 
 1. vercel.com → **Add New → Project** → import `kennethcwx/fitness-app`.
-2. Before deploying, add the environment variables from `.env.example`:
+2. Before deploying, add the environment variables from `.env.example`. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to type **Config**, not Secret: Vercel doesn't pass Secret values into the browser build, and the app fails with "Invalid supabaseUrl". Everything else stays **Secret**.
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `ALLOWED_EMAIL`: your email
    - `CRON_SECRET`, `INGEST_SECRET`: two different long random strings. Any password generator works.
