@@ -8,7 +8,7 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
 
 | Step | What | State |
 |---|---|---|
-| 1 | Next.js PWA, Mix 1 design tokens (dark/light), single-user sign-in, database schema | Done |
+| 1 | Next.js PWA, Mix 1 design tokens (dark/light), single-user sign-in (email + password), database schema | Done |
 | 2 | Garmin sync (daily cron, raw responses stored) | Built, endpoint paths need confirming |
 | 3 | Weigh-in endpoint for the iOS Shortcut | Done |
 | 4 | Meal logging with AI estimates | Next |
@@ -25,14 +25,11 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
    ```sql
    insert into app_owner (email) values ('you@example.com');
    ```
-4. **Authentication → Users → Add user → Create new user** with the same email (any password; you won't use it).
+4. **Authentication → Users → Add user → Create new user** with the same email and a strong password from your password manager. Tick **Auto Confirm User**. This is the password you sign in to the app with.
 5. **Authentication → Sign In / Providers → Email**: turn off **Allow new users to sign up**.
-6. **Authentication → Emails → Magic Link** template: make sure the body includes `{{ .Token }}`. The app signs in with a 6-digit code, because a link would open Safari instead of the home-screen app. For example:
-   ```html
-   <h2>Your sign-in code</h2>
-   <p>{{ .Token }}</p>
-   ```
-7. **Project Settings → API**: copy the Project URL, `anon` key and `service_role` key for step 2.
+6. **Project Settings → API Keys**: copy the Project URL, publishable (or legacy `anon`) key and secret (or legacy `service_role`) key for step 2.
+
+The app signs in with email and password, so no emails are sent and no SMTP setup is needed.
 
 ### 2. Vercel
 
@@ -51,7 +48,7 @@ The Garmin sync runs every day at 07:30 Singapore time (Vercel Hobby allows one 
 ### 3. iPhone
 
 1. Open the Vercel URL in Safari → Share → **Add to Home Screen**.
-2. Open it from the home screen and sign in with the emailed code.
+2. Open it from the home screen and sign in with your email and password.
 
 ## Garmin: confirming the endpoints
 
@@ -104,7 +101,7 @@ npm run dev
 ```
 app/
   page.tsx                 Today screen
-  login/                   6-digit email code sign-in
+  login/                   Email + password sign-in
   api/garmin/sync          Daily Garmin pull (cron or owner)
   api/garmin/probe         Try Garmin paths (owner only)
   api/ingest/body          Weigh-in endpoint for the Shortcut
