@@ -9,7 +9,7 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
 | Step | What | State |
 |---|---|---|
 | 1 | Next.js PWA, Mix 1 design tokens (dark/light), single-user sign-in (email + password), database schema | Done |
-| 2 | Garmin sync (daily cron, raw responses stored) | Built, endpoint paths need confirming |
+| 2 | Garmin sync: sleep, HRV, daily summary, VO2 max, activities, strength sets | Done |
 | 3 | Weigh-in endpoint for the iOS Shortcut | Done |
 | 4 | Meal logging with AI estimates | Next |
 | 5 | Train, Trends screens | Later |

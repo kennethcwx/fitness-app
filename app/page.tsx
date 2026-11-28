@@ -50,7 +50,7 @@ export default async function TodayPage() {
           {t.readiness ? (
             <>
               <div>
-                <div className="label">Readiness{t.readiness.score != null ? ` ${t.readiness.score}` : ''}</div>
+                <div className="label">Readiness{t.readiness.score != null ? ` · Sleep ${t.readiness.score}` : ''}</div>
                 <div className={`hero-call ${t.readiness.call}`}>{t.readiness.call.toUpperCase()}</div>
               </div>
               <p className="hero-reason">{t.readiness.reason}</p>
@@ -59,7 +59,7 @@ export default async function TodayPage() {
             <div>
               <div className="label">Readiness</div>
               <p className="hero-reason" style={{ textAlign: 'left', maxWidth: 'none', marginTop: 8 }}>
-                Needs a few nights of Garmin sleep and HRV data.
+                No HRV reading for last night yet.
               </p>
             </div>
           )}

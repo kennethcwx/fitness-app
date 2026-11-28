@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isOwnerSession } from '@/lib/auth'
-import { garminGet, windowFor } from '@/lib/garmin'
-import { addDays, localDate } from '@/lib/dates'
+import { garminGet } from '@/lib/garmin'
 
 export const dynamic = 'force-dynamic'
 
-// For finding the right Garmin paths. Signed-in owner only.
-//   /api/garmin/probe?path=/wellness-api/rest/sleeps
-//   /api/garmin/probe?path=/some/path&date=2026-11-27     (adds the 24h window params)
-//   /api/garmin/probe?path=/some/path&raw=1&foo=bar        (passes your own params only)
+// Try any Garmin Personal API path. Signed-in owner only. Every query
+// parameter except `path` is passed through to Garmin.
+//   /api/garmin/probe?path=/hrv-service/hrv/daily/2026-11-20/2026-11-28
+//   /api/garmin/probe?path=/sleep-service/sleep/dailySleepSummariesByDate&startDate=2026-11-27&endDate=2026-11-28
 // The response is shown and also saved in the garmin_raw table.
 export async function GET(request: Request) {
   if (!(await isOwnerSession())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -19,12 +18,8 @@ export async function GET(request: Request) {
   if (!path || !path.startsWith('/')) {
     return NextResponse.json({ error: 'Pass ?path=/... from the Swagger docs' }, { status: 400 })
   }
-
-  const params: Record<string, string | number> = {}
-  url.searchParams.forEach((v, k) => { if (!['path', 'date', 'raw'].includes(k)) params[k] = v })
-  if (!url.searchParams.get('raw')) {
-    Object.assign(params, windowFor(url.searchParams.get('date') ?? addDays(localDate(), -1)))
-  }
+  const params: Record<string, string> = {}
+  url.searchParams.forEach((v, k) => { if (k !== 'path' && k !== 'raw') params[k] = v })
 
   try {
     const res = await garminGet(createAdminClient(), 'probe', path, params)

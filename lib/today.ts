@@ -44,7 +44,7 @@ export async function getToday(): Promise<TodayData> {
   const tomorrowStart = dayStartIso(addDays(date, 1))
 
   const [health, acts, lift, weekRuns, body, meals, override, settings] = await Promise.all([
-    supabase.from('daily_health').select('date,sleep_seconds,hrv_overnight_ms,resting_hr,training_readiness')
+    supabase.from('daily_health').select('date,sleep_seconds,sleep_score,hrv_overnight_ms,hrv_baseline_low,hrv_baseline_high,resting_hr')
       .lte('date', date).order('date', { ascending: false }).limit(8),
     supabase.from('activities').select('id,start_time,activity_type,name,distance_m,duration_s,avg_pace_s_per_km')
       .gte('start_time', todayStart).lt('start_time', tomorrowStart),

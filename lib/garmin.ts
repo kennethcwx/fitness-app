@@ -1,15 +1,10 @@
 import { env } from '@/lib/env'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { dayStartIso } from '@/lib/dates'
+import { musclesFor, prettyExercise } from '@/lib/muscles'
 
-// Garmin Connect Personal API client.
-//
-// Confirmed from Garmin's docs: the token exchange below.
-// NOT yet confirmed: the data endpoint paths and response shapes. The paths in
-// ENDPOINTS follow Garmin's Health API conventions as a starting guess. Every
-// response is stored raw in garmin_raw, so once real responses come back the
-// paths and mappers can be corrected without losing data. Use /api/garmin/probe
-// to try paths from the Swagger docs.
+// Garmin Connect Personal API client. Paths and field names confirmed against
+// the Personal API Swagger docs and real responses (Nov 2026). Every response
+// is also stored raw in garmin_raw.
 
 const TOKEN_URL =
   'https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token'
@@ -37,7 +32,8 @@ export async function garminGet(
   admin: SupabaseClient,
   name: string,
   path: string,
-  params: Record<string, string | number>,
+  params: Record<string, string | number> = {},
+  options: { storeRaw?: boolean } = {},
 ): Promise<{ status: number; data: unknown }> {
   const token = await getGarminToken()
   const url = new URL(path, env.garminApiBase())
@@ -46,77 +42,113 @@ export async function garminGet(
   const text = await res.text()
   let data: unknown = text
   try { data = JSON.parse(text) } catch { /* keep text */ }
-  await admin.from('garmin_raw').insert({ endpoint: name, request_params: { path, ...params }, status: res.status, payload: data })
+  if (options.storeRaw !== false) {
+    await admin.from('garmin_raw').insert({ endpoint: name, request_params: { path, ...params }, status: res.status, payload: data })
+  }
   return { status: res.status, data }
-}
-
-// Time window helpers: Health API style endpoints take epoch seconds and a
-// window of at most 24 hours.
-export function windowFor(date: string) {
-  const start = Math.floor(new Date(dayStartIso(date)).getTime() / 1000)
-  return { uploadStartTimeInSeconds: start, uploadEndTimeInSeconds: start + 86_399 }
 }
 
 type Row = Record<string, unknown>
 const asList = (data: unknown): Row[] => (Array.isArray(data) ? (data as Row[]) : [])
+const obj = (v: unknown): Row => (v && typeof v === 'object' ? (v as Row) : {})
 const num = (v: unknown): number | null => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
+// Garmin returns GMT times as "2026-11-27 10:15:31" with no zone marker.
+const gmtToIso = (s: unknown) => new Date(String(s).replace(' ', 'T') + 'Z').toISOString()
+
 export const ENDPOINTS = {
-  dailies: '/wellness-api/rest/dailies',
-  sleeps: '/wellness-api/rest/sleeps',
-  hrv: '/wellness-api/rest/hrv',
-  userMetrics: '/wellness-api/rest/userMetrics',
-  activities: '/wellness-api/rest/activities',
+  dailySummaries: (from: string, to: string) =>
+    ({ path: '/usersummary-service/v2/dailysummaries', params: { startDate: from, endDate: to } }),
+  sleep: (from: string, to: string) =>
+    ({ path: '/sleep-service/sleep/dailySleepSummariesByDate', params: { startDate: from, endDate: to } }),
+  hrv: (from: string, to: string) => ({ path: `/hrv-service/hrv/daily/${from}/${to}`, params: {} }),
+  vo2max: (from: string, to: string) => ({ path: `/metrics-service/metrics/maxmet/daily/${from}/${to}`, params: {} }),
+  activities: (from: string, to: string) =>
+    ({ path: '/activitylist-service/activities/search/activities', params: { startDate: from, endDate: to, limit: 100 } }),
 }
 
-// Mappers from Health API style summaries to our tables. Each returns
-// partial rows keyed by calendar date; missing fields are left out.
-export function mapDailies(data: unknown) {
-  return asList(data).map((d) => ({
-    date: String(d.calendarDate),
-    steps: num(d.steps),
-    resting_hr: num(d.restingHeartRateInBeatsPerMinute),
-    active_kcal: num(d.activeKilocalories),
-    total_kcal:
-      num(d.activeKilocalories) != null && num(d.bmrKilocalories) != null
-        ? Number(d.activeKilocalories) + Number(d.bmrKilocalories)
-        : null,
-  }))
-}
-
-export function mapSleeps(data: unknown) {
-  return asList(data).map((s) => {
-    const score = s.overallSleepScore as Row | undefined
-    return { date: String(s.calendarDate), sleep_seconds: num(s.durationInSeconds), sleep_score: num(score?.value) }
+export function mapDailySummaries(data: unknown) {
+  return asList(obj(data).data).map((d) => {
+    const cal = obj(d.calories)
+    const hr = obj(d.heartRate)
+    const steps = obj(obj(d.movement).steps)
+    return {
+      date: String(d.calendarDate),
+      steps: num(steps.value),
+      resting_hr: num(hr.restingValue),
+      total_kcal: num(cal.burnedTotal),
+      active_kcal: num(cal.burnedActive),
+    }
   })
 }
 
-export function mapHrv(data: unknown) {
-  return asList(data).map((h) => ({ date: String(h.calendarDate), hrv_overnight_ms: num(h.lastNightAvg) }))
+export function mapSleep(data: unknown) {
+  return asList(data).map((s) => ({
+    date: String(s.calendarDate),
+    sleep_seconds: num(s.sleepTimeSeconds),
+    sleep_score: num(obj(obj(s.sleepScores).overall).value),
+  }))
 }
 
-export function mapUserMetrics(data: unknown) {
-  return asList(data).map((m) => ({ date: String(m.calendarDate), vo2max: num(m.vo2Max) }))
+export function mapHrv(data: unknown) {
+  return asList(obj(data).hrvSummaries).map((h) => {
+    const base = obj(h.baseline)
+    return {
+      date: String(h.calendarDate),
+      hrv_overnight_ms: num(h.lastNightAvg),
+      hrv_baseline_low: num(base.balancedLow),
+      hrv_baseline_high: num(base.balancedUpper),
+    }
+  })
+}
+
+export function mapVo2max(data: unknown) {
+  return asList(data)
+    .map((m) => obj(m.generic))
+    .filter((g) => g.calendarDate)
+    .map((g) => ({ date: String(g.calendarDate), vo2max: num(g.vo2MaxPreciseValue ?? g.vo2MaxValue) }))
 }
 
 export function mapActivities(data: unknown) {
-  return asList(data)
-    .filter((a) => a.activityId != null || a.summaryId != null)
-    .map((a) => {
-      const paceMin = num(a.averagePaceInMinutesPerKilometer)
+  const activities = asList(data).map((a) => {
+    const speed = num(a.averageSpeed)
+    return {
+      id: String(a.activityId),
+      start_time: gmtToIso(a.startTimeGMT),
+      activity_type: String(obj(a.activityType).typeKey ?? 'unknown'),
+      name: (a.activityName as string) ?? null,
+      duration_s: num(a.duration),
+      distance_m: num(a.distance),
+      avg_hr: num(a.averageHR),
+      max_hr: num(a.maxHR),
+      calories: num(a.calories),
+      avg_pace_s_per_km: speed && speed > 0 ? Math.round(1000 / speed) : null,
+      training_load: num(a.activityTrainingLoad),
+      raw: a,
+      updated_at: new Date().toISOString(),
+    }
+  })
+
+  const liftSets = asList(data).flatMap((a) =>
+    asList(a.summarizedExerciseSets).map((s, i) => {
+      const category = (s.category as string) ?? null
+      const sub = (s.subCategory as string) ?? null
+      const maxWeight = num(s.maxWeight)
+      const volume = num(s.volume)
       return {
-        id: String(a.activityId ?? a.summaryId),
-        start_time: new Date(Number(a.startTimeInSeconds) * 1000).toISOString(),
-        activity_type: String(a.activityType ?? 'unknown').toLowerCase(),
-        name: (a.activityName as string) ?? null,
-        duration_s: num(a.durationInSeconds),
-        distance_m: num(a.distanceInMeters),
-        avg_hr: num(a.averageHeartRateInBeatsPerMinute),
-        max_hr: num(a.maxHeartRateInBeatsPerMinute),
-        calories: num(a.activeKilocalories),
-        avg_pace_s_per_km: paceMin != null ? Math.round(paceMin * 60) : null,
-        raw: a,
-        updated_at: new Date().toISOString(),
+        activity_id: String(a.activityId),
+        set_index: i,
+        exercise: prettyExercise(category, sub),
+        category,
+        muscle_groups: musclesFor(category, sub),
+        sets: num(s.sets),
+        reps: num(s.reps),
+        weight_kg: maxWeight != null ? maxWeight / 1000 : null,
+        volume_kg: volume != null ? volume / 1000 : null,
+        duration_s: num(s.duration) != null ? Math.round(Number(s.duration) / 1000) : null,
       }
-    })
+    }),
+  )
+
+  return { activities, liftSets }
 }

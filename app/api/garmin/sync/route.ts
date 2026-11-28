@@ -4,24 +4,26 @@ import { bearerMatches, isOwnerSession } from '@/lib/auth'
 import { addDays, localDate } from '@/lib/dates'
 import { env } from '@/lib/env'
 import {
-  ENDPOINTS, garminGet, mapActivities, mapDailies, mapHrv, mapSleeps, mapUserMetrics, windowFor,
+  ENDPOINTS, garminGet, mapActivities, mapDailySummaries, mapHrv, mapSleep, mapVo2max,
 } from '@/lib/garmin'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 // Runs daily from Vercel Cron (Authorization: Bearer CRON_SECRET), or on demand
-// by the signed-in owner: /api/garmin/sync?days=7 (max 30).
+// by the signed-in owner: /api/garmin/sync?days=30 (max 90) to backfill.
 export async function GET(request: Request) {
   const fromCron = bearerMatches(request, env.cronSecret())
   if (!fromCron && !(await isOwnerSession())) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  const days = Math.min(30, Math.max(1, Number(new URL(request.url).searchParams.get('days') ?? 2)))
+  const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days') ?? 3)))
+  const to = localDate()
+  const from = addDays(to, -(days - 1))
   const admin = createAdminClient()
-  const today = localDate()
-  const summary: Record<string, { status: number; rows: number }[]> = {}
+  const summary: Record<string, { status: number; rows: number }> = {}
+
   const health = new Map<string, Record<string, unknown>>()
   const merge = (rows: { date: string }[]) =>
     rows.forEach((r) => {
@@ -30,33 +32,42 @@ export async function GET(request: Request) {
     })
 
   try {
-    for (let i = 0; i < days; i++) {
-      const date = addDays(today, -i)
-      const params = windowFor(date)
-
-      const calls = [
-        ['dailies', mapDailies], ['sleeps', mapSleeps], ['hrv', mapHrv], ['userMetrics', mapUserMetrics],
-      ] as const
-      for (const [name, mapper] of calls) {
-        const res = await garminGet(admin, name, ENDPOINTS[name], params)
-        const rows = res.status === 200 ? mapper(res.data) : []
-        merge(rows)
-        ;(summary[name] ??= []).push({ status: res.status, rows: rows.length })
-      }
-
-      const acts = await garminGet(admin, 'activities', ENDPOINTS.activities, params)
-      const actRows = acts.status === 200 ? mapActivities(acts.data) : []
-      if (actRows.length) await admin.from('activities').upsert(actRows, { onConflict: 'id' })
-      ;(summary.activities ??= []).push({ status: acts.status, rows: actRows.length })
+    const healthCalls = [
+      ['dailySummaries', ENDPOINTS.dailySummaries, mapDailySummaries],
+      ['sleep', ENDPOINTS.sleep, mapSleep],
+      ['hrv', ENDPOINTS.hrv, mapHrv],
+      ['vo2max', ENDPOINTS.vo2max, mapVo2max],
+    ] as const
+    for (const [name, endpoint, mapper] of healthCalls) {
+      const { path, params } = endpoint(from, to)
+      const res = await garminGet(admin, name, path, params)
+      const rows = res.status === 200 ? mapper(res.data) : []
+      merge(rows)
+      summary[name] = { status: res.status, rows: rows.length }
     }
 
-    const healthRows = [...health.entries()].map(([date, r]) => ({ ...r, date, updated_at: new Date().toISOString() }))
     // One upsert per day: rows carry different columns, and a bulk upsert
     // would write nulls over fields a day's row doesn't include.
-    for (const row of healthRows) await admin.from('daily_health').upsert(row, { onConflict: 'date' })
-    await admin.rpc('keep_alive')
+    for (const [date, row] of health) {
+      await admin.from('daily_health').upsert({ ...row, date, updated_at: new Date().toISOString() }, { onConflict: 'date' })
+    }
 
-    return NextResponse.json({ ok: true, days, healthDays: healthRows.length, summary })
+    const acts = ENDPOINTS.activities(from, to)
+    const actRes = await garminGet(admin, 'activities', acts.path, acts.params)
+    const { activities, liftSets } = actRes.status === 200 ? mapActivities(actRes.data) : { activities: [], liftSets: [] }
+    if (activities.length) {
+      const { error } = await admin.from('activities').upsert(activities, { onConflict: 'id' })
+      if (error) throw new Error('activities: ' + error.message)
+    }
+    if (liftSets.length) {
+      const { error } = await admin.from('lift_sets').upsert(liftSets, { onConflict: 'activity_id,set_index' })
+      if (error) throw new Error('lift_sets: ' + error.message)
+    }
+    summary.activities = { status: actRes.status, rows: activities.length }
+    summary.liftSets = { status: actRes.status, rows: liftSets.length }
+
+    await admin.rpc('keep_alive')
+    return NextResponse.json({ ok: true, from, to, healthDays: health.size, summary })
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message, summary }, { status: 502 })
   }
