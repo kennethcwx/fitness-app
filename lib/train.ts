@@ -1,0 +1,172 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { addDays, dayStartIso, localDate, weekStart } from '@/lib/dates'
+import { MUSCLE_GROUPS, type MuscleGroup } from '@/lib/muscles'
+
+// ---------- Muscle freshness ----------
+
+export type Freshness = 'recent' | 'recovering' | 'fresh'
+export type MuscleStatus = { group: MuscleGroup; lastTrained: string | null; hoursSince: number | null; sets7d: number; status: Freshness }
+
+const SPLITS: { name: string; groups: MuscleGroup[] }[] = [
+  { name: 'Push', groups: ['chest', 'shoulders', 'triceps'] },
+  { name: 'Pull', groups: ['back', 'biceps'] },
+  { name: 'Legs', groups: ['quads', 'hamstrings', 'glutes'] },
+]
+
+type LiftRow = {
+  muscle_groups: string[]
+  sets: number | null
+  category: string | null
+  exercise: string | null
+  weight_kg: number | null
+  reps: number | null
+  activity_id: string
+  activities: { start_time: string; name: string | null } | null
+}
+
+export async function getMuscleData(db: SupabaseClient) {
+  const since = new Date(Date.now() - 21 * 86_400_000).toISOString()
+  const { data } = await db.from('lift_sets')
+    .select('muscle_groups,sets,category,exercise,weight_kg,reps,activity_id,activities!inner(start_time,name)')
+    .gte('activities.start_time', since)
+  const rows = (data ?? []) as unknown as LiftRow[]
+
+  const now = Date.now()
+  const weekAgo = now - 7 * 86_400_000
+  const statuses: MuscleStatus[] = MUSCLE_GROUPS.map((group) => {
+    const hits = rows.filter((r) => r.muscle_groups?.includes(group) && r.activities)
+    const last = hits.map((r) => r.activities!.start_time).sort().at(-1) ?? null
+    const hoursSince = last ? (now - new Date(last).getTime()) / 3_600_000 : null
+    const sets7d = hits.filter((r) => new Date(r.activities!.start_time).getTime() >= weekAgo).reduce((a, r) => a + (r.sets ?? 1), 0)
+    const status: Freshness = hoursSince == null || hoursSince >= 72 ? 'fresh' : hoursSince >= 48 ? 'recovering' : 'recent'
+    return { group, lastTrained: last, hoursSince, sets7d, status }
+  })
+
+  // Suggest the split whose least-rested muscle has rested longest.
+  const rest = (g: MuscleGroup) => statuses.find((s) => s.group === g)!.hoursSince ?? 999
+  const scored = SPLITS.map((s) => ({
+    ...s,
+    minRest: Math.min(...s.groups.map(rest)),
+    sets7d: s.groups.reduce((a, g) => a + statuses.find((x) => x.group === g)!.sets7d, 0),
+  })).sort((a, b) => b.minRest - a.minRest || a.sets7d - b.sets7d)
+  const suggestion = scored[0]
+
+  const weekRows = rows.filter((r) => r.activities && new Date(r.activities.start_time).getTime() >= weekAgo)
+  const unknownSets = weekRows.filter((r) => !r.muscle_groups?.length).reduce((a, r) => a + (r.sets ?? 1), 0)
+  const totalSets = weekRows.reduce((a, r) => a + (r.sets ?? 1), 0)
+
+  // Recent sessions with their heaviest named exercises.
+  const sessions = new Map<string, { start: string; name: string | null; items: LiftRow[] }>()
+  for (const r of rows) {
+    if (!r.activities) continue
+    const s = sessions.get(r.activity_id) ?? { start: r.activities.start_time, name: r.activities.name, items: [] }
+    s.items.push(r)
+    sessions.set(r.activity_id, s)
+  }
+  const recentSessions = [...sessions.values()].sort((a, b) => b.start.localeCompare(a.start)).slice(0, 4).map((s) => ({
+    start: s.start,
+    exercises: s.items.filter((i) => i.category !== 'UNKNOWN')
+      .sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 4)
+      .map((i) => `${i.exercise} ${i.sets ?? 1}×${i.sets ? Math.round((i.reps ?? 0) / i.sets) : i.reps}${i.weight_kg ? ` @ ${i.weight_kg} kg` : ''}`),
+    totalSets: s.items.reduce((a, i) => a + (i.sets ?? 1), 0),
+  }))
+
+  return { statuses, suggestion, unknownSets, totalSets, recentSessions }
+}
+
+// ---------- Running ----------
+
+type RunRow = {
+  id: string; start_time: string; name: string | null; distance_m: number | null; duration_s: number | null
+  avg_hr: number | null; avg_pace_s_per_km: number | null; raw: Record<string, unknown> | null
+}
+
+export type RunSummary = {
+  id: string; date: string; name: string | null; km: number; paceSPerKm: number | null; avgHr: number | null
+  easyShare: number | null; isEasy: boolean; metresPerBeat: number | null
+}
+
+// Riegel: T2 = T1 × (D2 / D1)^1.06
+const riegel = (t1: number, d1: number, d2: number) => t1 * Math.pow(d2 / d1, 1.06)
+
+export async function getRunData(db: SupabaseClient) {
+  const today = localDate()
+  const firstWeek = addDays(weekStart(today), -7 * 9) // 10 weeks including this one
+  const [{ data }, { data: vo2 }] = await Promise.all([
+    db.from('activities').select('id,start_time,name,distance_m,duration_s,avg_hr,avg_pace_s_per_km,raw')
+      .ilike('activity_type', '%run%').gte('start_time', dayStartIso(addDays(today, -84)))
+      .order('start_time', { ascending: false }),
+    db.from('daily_health').select('date,vo2max').not('vo2max', 'is', null).order('date', { ascending: false }).limit(60),
+  ])
+  const runs = (data ?? []) as RunRow[]
+
+  const summaries: RunSummary[] = runs.map((r) => {
+    const raw = r.raw ?? {}
+    const zones = [1, 2, 3, 4, 5].map((z) => Number(raw[`hrTimeInZone_${z}`] ?? 0))
+    const zoneTotal = zones.reduce((a, b) => a + b, 0)
+    const easyShare = zoneTotal > 0 ? (zones[0] + zones[1]) / zoneTotal : null
+    const speedMPerMin = r.distance_m && r.duration_s ? (Number(r.distance_m) / Number(r.duration_s)) * 60 : null
+    return {
+      id: r.id, date: localDate(new Date(r.start_time)), name: r.name,
+      km: Math.round((Number(r.distance_m ?? 0) / 1000) * 10) / 10,
+      paceSPerKm: r.avg_pace_s_per_km, avgHr: r.avg_hr,
+      easyShare, isEasy: easyShare != null && easyShare >= 0.6,
+      metresPerBeat: speedMPerMin && r.avg_hr ? Math.round((speedMPerMin / r.avg_hr) * 100) / 100 : null,
+    }
+  })
+
+  // Weekly volume, oldest first.
+  const weeks = Array.from({ length: 10 }, (_, i) => addDays(firstWeek, i * 7))
+  const weekly = weeks.map((w) => ({
+    weekStart: w,
+    km: Math.round(summaries.filter((s) => s.date >= w && s.date < addDays(w, 7)).reduce((a, s) => a + s.km, 0) * 10) / 10,
+    runs: summaries.filter((s) => s.date >= w && s.date < addDays(w, 7)).length,
+  }))
+  const lastFull = weekly[weekly.length - 2]
+  const prior = weekly.slice(-5, -2)
+  const priorAvg = prior.reduce((a, w) => a + w.km, 0) / (prior.length || 1)
+  const volumeJump = priorAvg > 0 && lastFull.km > priorAvg * 1.1 ? Math.round((lastFull.km / priorAvg - 1) * 100) : null
+
+  // Race estimates from the best split seen in the last 12 weeks, using the
+  // longest distance available (short splits overestimate longer races).
+  const bests: { d: number; t: number; date: string }[] = []
+  for (const [key, d] of [['fastestSplit_5000', 5000], ['fastestSplit_1609', 1609], ['fastestSplit_1000', 1000]] as const) {
+    let best: { t: number; date: string } | null = null
+    for (const r of runs) {
+      const t = Number((r.raw ?? {})[key])
+      if (t > 0 && (!best || t < best.t)) best = { t, date: localDate(new Date(r.start_time)) }
+    }
+    if (best) bests.push({ d, ...best })
+  }
+  const basis = bests[0] ?? null
+  const estimates = basis ? {
+    fiveK: Math.round(basis.d === 5000 ? basis.t : riegel(basis.t, basis.d, 5000)),
+    tenK: Math.round(riegel(basis.t, basis.d, 10000)),
+    basisDistance: basis.d, basisDate: basis.date,
+  } : null
+
+  const vo2Latest = vo2?.[0] ? { value: Number(vo2[0].vo2max), date: vo2[0].date } : null
+  const monthAgo = addDays(today, -30)
+  const vo2Then = (vo2 ?? []).find((v) => v.date <= monthAgo)
+  const easyRuns = summaries.filter((s) => s.isEasy)
+  const recent4w = summaries.filter((s) => s.date >= addDays(today, -28))
+
+  return {
+    summaries: summaries.slice(0, 8), weekly, volumeJump, estimates, vo2Latest,
+    vo2Change: vo2Latest && vo2Then ? Math.round((vo2Latest.value - Number(vo2Then.vo2max)) * 10) / 10 : null,
+    easyRunCount4w: recent4w.filter((s) => s.isEasy).length, runCount4w: recent4w.length,
+    easyPaceTrend: easyRuns.slice(0, 6).reverse(),
+  }
+}
+
+export function formatTime(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = Math.round(seconds % 60).toString().padStart(2, '0')
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+export function formatPace(sPerKm: number | null): string {
+  if (!sPerKm) return '–'
+  return `${Math.floor(sPerKm / 60)}:${Math.round(sPerKm % 60).toString().padStart(2, '0')}`
+}

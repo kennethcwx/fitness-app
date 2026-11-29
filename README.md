@@ -12,8 +12,8 @@ The full product plan is in the Claude project doc `fitness-app-plan.md`.
 | 2 | Garmin sync: sleep, HRV, daily summary, VO2 max, activities, strength sets | Done |
 | 3 | Weigh-in endpoint for the iOS Shortcut | Done |
 | 4 | Meal logging: photo/text → AI estimate → edit → save; frequent meals; Diet day view; manual weight/waist | Done |
-| 5 | Train, Trends screens | Later |
-| 6 | Targets, muscle freshness, recomp check | Later |
+| 5 | Train screen: muscle freshness, suggested lift, recent lifts, 5K/10K estimates, weekly km, easy runs | Done (Trends next) |
+| 6 | Suggested food targets by day type (recomp), editable; day-type override | Done (recomp check next) |
 
 ## Setup (one time)
 

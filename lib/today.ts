@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { addDays, dayStartIso, localDate, weekStart } from '@/lib/dates'
 import { computeReadiness, type DailyHealthRow, type Readiness } from '@/lib/readiness'
+import { refreshSuggestedTargets } from '@/lib/targets'
 
 export type DayType = 'run' | 'lift' | 'both' | 'rest'
 
@@ -76,7 +77,12 @@ export async function getToday(): Promise<TodayData> {
     dayTypeSource = 'activity'
   }
 
-  const targetRow = await supabase.from('targets').select('kcal,protein_g,carbs_g,fat_g').eq('day_type', dayType).maybeSingle()
+  let targetRow = await supabase.from('targets').select('kcal,protein_g,carbs_g,fat_g').eq('day_type', dayType).maybeSingle()
+  if (targetRow.data && targetRow.data.kcal == null) {
+    // Targets not calculated yet: work them out once, then read again.
+    await refreshSuggestedTargets(supabase).catch(() => null)
+    targetRow = await supabase.from('targets').select('kcal,protein_g,carbs_g,fat_g').eq('day_type', dayType).maybeSingle()
+  }
 
   const cutoff = dayStartIso(addDays(date, -6))
   const weights = (body.data ?? []) as { measured_at: string; weight_kg: number }[]

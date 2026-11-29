@@ -95,7 +95,9 @@ export default async function TodayPage() {
           <Bar label="PROTEIN" value={t.eaten.protein_g} target={t.targets.protein_g} unit="g" />
           <Bar label="CARBS" value={t.eaten.carbs_g} target={t.targets.carbs_g} unit="g" tone="alt" />
           <Bar label="FAT" value={t.eaten.fat_g} target={t.targets.fat_g} unit="g" tone="neutral" />
-          {!t.targets.kcal ? <p className="muted" style={{ fontSize: 12 }}>Targets appear after a week of Garmin calorie data.</p> : null}
+          <a href="/targets" className="muted" style={{ fontSize: 12 }}>
+            {t.dayTypeSource === 'guess' ? 'No training logged yet today. Change day type or targets ›' : 'Change day type or targets ›'}
+          </a>
         </section>
 
         <a href="/body" className="card card-link" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

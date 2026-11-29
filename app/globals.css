@@ -137,3 +137,21 @@ button:disabled { opacity: 0.6; }
 .meal-row { display: flex; align-items: center; gap: 12px; }
 .meal-thumb { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; flex: none; }
 .meal-thumb.placeholder { background: var(--line); }
+.chip.active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+/* Train */
+.muscle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.muscle { position: relative; border-radius: 12px; padding: 10px 12px; border: 1px solid var(--line); }
+.muscle.fresh { border-color: var(--accent-bar); }
+.muscle.recovering { border-color: var(--alt); }
+.muscle.recent { opacity: 0.6; }
+.muscle-name { font-family: var(--font-display); font-weight: 800; font-size: 18px; text-transform: uppercase; line-height: 1; }
+.muscle.fresh .muscle-name { color: var(--accent-text); }
+.muscle-meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+.muscle-sets { position: absolute; top: 10px; right: 12px; font-size: 13px; }
+.week-bars { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; height: 120px; align-items: end; }
+.week-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.week-bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--line); }
+.week-bar.current { background: var(--alt); }
+.week-val { font-size: 10px; color: var(--muted); min-height: 12px; }
+.week-label { font-size: 10px; color: var(--muted); }

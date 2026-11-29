@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { bearerMatches, isOwnerSession } from '@/lib/auth'
 import { addDays, localDate } from '@/lib/dates'
 import { env } from '@/lib/env'
+import { refreshSuggestedTargets } from '@/lib/targets'
 import {
   ENDPOINTS, garminGet, mapActivities, mapDailySummaries, mapHrv, mapSleep, mapVo2max, mapWeights,
 } from '@/lib/garmin'
@@ -89,6 +90,9 @@ export async function GET(request: Request) {
       if (error) throw new Error('body_measurements: ' + error.message)
     }
     summary.weight = { status: wRes.status, rows: weights.length }
+
+    const t = await refreshSuggestedTargets(admin)
+    summary.targets = { status: 200, rows: t.updated.length }
 
     await admin.rpc('keep_alive')
     return NextResponse.json({ ok: true, from, to, healthDays: health.size, summary })
