@@ -6,6 +6,7 @@ import type { MealEstimate, MealItem } from '@/lib/food-ai'
 import { flashToast } from '@/lib/toast'
 
 type SavedMeal = { id: string; name: string; kcal: number; protein_g: number }
+type RecentMeal = SavedMeal & { when: string }
 type Step = 'input' | 'estimating' | 'review' | 'saving'
 type DaySummary = { isToday: boolean; kcalLeft: number | null; proteinLeft: number | null }
 
@@ -55,7 +56,7 @@ function stageText(seconds: number, hasPhoto: boolean): string {
   return 'Still working. Plates with several items take longer'
 }
 
-export function LogMeal({ savedMeals, date }: { savedMeals: SavedMeal[]; date?: string }) {
+export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: SavedMeal[]; recentMeals?: RecentMeal[]; date?: string }) {
   const router = useRouter()
   const fileInput = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -163,13 +164,13 @@ export function LogMeal({ savedMeals, date }: { savedMeals: SavedMeal[]; date?: 
     }
   }
 
-  async function logSaved(m: SavedMeal) {
+  async function logSaved(m: SavedMeal, copy = false) {
     setError(null)
     setLoggingId(m.id)
     try {
       const res = await fetch('/api/meals', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ savedMealId: m.id, eatenAt: new Date(date ? `${date}T12:00` : Date.now()).toISOString() }),
+        body: JSON.stringify({ [copy ? 'copyMealId' : 'savedMealId']: m.id, eatenAt: new Date(date ? `${date}T12:00` : Date.now()).toISOString() }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
@@ -315,6 +316,20 @@ export function LogMeal({ savedMeals, date }: { savedMeals: SavedMeal[]; date?: 
           {savedMeals.map((m) => (
             <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m)} disabled={loggingId != null}>
               <span>{m.name}</span>
+              <span className="mono muted" style={{ fontSize: 12 }}>
+                {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
+              </span>
+            </button>
+          ))}
+        </section>
+      ) : null}
+
+      {recentMeals.length && !estimating ? (
+        <section className="stack" aria-label="Recent meals" style={{ marginTop: 12 }}>
+          <div className="section-title">Recent <span className="muted">tap to log again</span></div>
+          {recentMeals.map((m) => (
+            <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m, true)} disabled={loggingId != null}>
+              <span className="recent-name"><span>{m.name}</span><span className="sub" style={{ margin: 0 }}>{m.when}</span></span>
               <span className="mono muted" style={{ fontSize: 12 }}>
                 {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
               </span>

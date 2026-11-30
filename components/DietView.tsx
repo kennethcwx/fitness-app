@@ -1,8 +1,10 @@
+import { PageHeader } from '@/components/PageHeader'
 import Link from 'next/link'
 import { addDays } from '@/lib/dates'
 import { mealSlot, type getDietDay, type MealView } from '@/lib/diet'
 import { MealRow } from '@/components/MealRow'
 import { Reveal } from '@/components/Reveal'
+import { DayTypeSwitch } from '@/components/DayTypeSwitch'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
@@ -52,10 +54,7 @@ export function DietView({ day }: { day: Awaited<ReturnType<typeof getDietDay>> 
 
   return (
     <main className="screen">
-      <header className="header">
-        <h1 className="display">Diet</h1>
-        <span className="day-label">{dayLabel(date, today)}</span>
-      </header>
+      <PageHeader title="Diet" meta={dayLabel(date, today)} />
 
       <nav className="card week-strip" aria-label="Pick a day">
         <Link href={`/diet?date=${prevWeek}`} className="week-arrow" aria-label="Previous week">‹</Link>
@@ -95,7 +94,8 @@ export function DietView({ day }: { day: Awaited<ReturnType<typeof getDietDay>> 
           <div className="fuel-side">
             <div className="label">Eaten</div>
             <div className="big">{fmt(totals.kcal)}<span className="unit-lc">kcal</span></div>
-            <div className="sub">{t.kcal ? <>of <span className="mono">{fmt(t.kcal)}</span> for a {t.dayType === 'both' ? 'run + lift' : t.dayType} day</> : 'No target yet'}</div>
+            <div className="sub">{t.kcal ? <>of <span className="mono">{fmt(t.kcal)}</span> kcal</> : 'No target yet'}</div>
+            <DayTypeSwitch date={date} dayType={t.dayType} overridden={day.dayTypeOverridden} />
             {proteinLeft != null ? (
               <p className="fuel-note">
                 {proteinLeft > 0

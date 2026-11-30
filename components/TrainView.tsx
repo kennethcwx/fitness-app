@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/PageHeader'
 import { formatPace, type getMuscleData, type getRunData } from '@/lib/train'
 import { BodyFigure } from '@/components/BodyFigure'
 import { BodyMap } from '@/components/BodyMap'
@@ -30,7 +31,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
 
   return (
     <main className="screen">
-      <header className="header"><h1 className="display">Train</h1></header>
+      <PageHeader title="Train" meta={muscles.totalSets ? `${muscles.totalSets} sets this week` : undefined} />
 
       {/* ---------- Strength ---------- */}
       <section className="hero train-hero" aria-label="Suggested session">

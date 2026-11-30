@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/PageHeader'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { refreshSuggestedTargets, DAY_TYPES, type DayType, type TargetBasis } from '@/lib/targets'
@@ -69,7 +70,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <main className="screen">
-        <header className="header"><h1 className="display">Targets</h1></header>
+        <PageHeader title="Targets" meta="Per day type" />
 
         <section className="card stack" aria-label="Today's day type">
           <div className="label">Today is a…</div>

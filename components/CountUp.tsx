@@ -37,3 +37,33 @@ export function CountUpTime({ seconds, storageKey }: { seconds: number; storageK
 
   return <span className={`countup ${dir}`}>{formatTime(shown)}</span>
 }
+
+/**
+ * A number that ticks up from zero the first time it's shown in a session,
+ * and from its last shown value when it has changed since.
+ */
+export function CountUpNumber({ value, storageKey, decimals = 0 }: { value: number; storageKey: string; decimals?: number }) {
+  const [shown, setShown] = useState(value)
+  useEffect(() => {
+    let from: number | null = null
+    try {
+      const played = sessionStorage.getItem('cu:' + storageKey)
+      const prev = localStorage.getItem('cu:' + storageKey)
+      from = !played ? 0 : prev != null && Number(prev) !== value ? Number(prev) : null
+      sessionStorage.setItem('cu:' + storageKey, '1')
+      localStorage.setItem('cu:' + storageKey, String(value))
+    } catch { return }
+    if (from == null || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const start = performance.now()
+    const begin = from
+    let raf = 0
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / 700)
+      setShown(begin + (value - begin) * (1 - Math.pow(1 - p, 3)))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value, storageKey])
+  return <>{shown.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>
+}

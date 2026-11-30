@@ -15,6 +15,29 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const localTime = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date(meal.eatenAt)).replace(', ', 'T')
+  const [form, setForm] = useState({ title: meal.title, when: localTime, kcal: String(Math.round(meal.kcal)), protein_g: String(Math.round(meal.protein)), carbs_g: String(Math.round(meal.carbs)), fat_g: String(Math.round(meal.fat)) })
+
+  async function saveEdit() {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/meals', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: meal.id, title: form.title, eatenAt: new Date(`${form.when}:00+08:00`).toISOString(),
+          kcal: form.kcal, protein_g: form.protein_g, carbs_g: form.carbs_g, fat_g: form.fat_g }),
+      })
+      if (!res.ok) throw new Error()
+      showToast(`Updated ${form.title || 'meal'}`, 'success')
+      setEditing(false)
+      router.refresh()
+    } catch {
+      showToast('Changes weren’t saved. Try again.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // Split of energy by macro, for the thin bar under each meal.
   const pk = meal.protein * 4, ck = meal.carbs * 4, fk = meal.fat * 9
@@ -58,7 +81,26 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
         </span>
       </button>
 
-      {open ? (
+      {open && editing ? (
+        <div className="meal-detail meal-edit">
+          <label className="field"><span className="field-label small">Name</span>
+            <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+          <label className="field"><span className="field-label small">Time</span>
+            <input type="datetime-local" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} /></label>
+          <div className="item-macros">
+            {([['kcal', 'kcal'], ['protein_g', 'Protein g'], ['carbs_g', 'Carbs g'], ['fat_g', 'Fat g']] as const).map(([k, l]) => (
+              <label key={k} className="macro-field"><span className="field-label small">{l}</span>
+                <input inputMode="decimal" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
+            ))}
+          </div>
+          {meal.items.length > 1 ? <p className="sub" style={{ margin: 0 }}>Changing the totals replaces the item breakdown with one line.</p> : null}
+          <div className="chip-row">
+            <button type="button" className="chip active" onClick={saveEdit} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+            <button type="button" className="chip" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
+          </div>
+        </div>
+      ) : null}
+      {open && !editing ? (
         <div className="meal-detail">
           <dl className="meal-macros">
             <div><dt>Protein</dt><dd className="mono">{Math.round(meal.protein)} g</dd></div>
@@ -73,9 +115,10 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
             </ul>
           ) : null}
           <div className="card-actions">
+            <button type="button" className="chip" onClick={() => setEditing(true)}>Edit</button>
             {!isToday
               ? <button type="button" className="chip" onClick={logAgain} disabled={busy}>{busy ? 'Logging…' : 'Log again today'}</button>
-              : <span className="sub" style={{ margin: 0 }}>{meal.confidence ? `AI estimate · ${meal.confidence} confidence` : 'Logged by you'}</span>}
+              : <span className="sub meal-source">{meal.confidence ? `AI estimate · ${meal.confidence}` : 'Logged by you'}</span>}
             <DeleteMeal id={meal.id} name={meal.title} />
           </div>
         </div>

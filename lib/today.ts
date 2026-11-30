@@ -3,6 +3,7 @@ import { addDays, dayStartIso, localDate, weekStart } from '@/lib/dates'
 import { computeReadiness, type DailyHealthRow, type Readiness } from '@/lib/readiness'
 import { refreshSuggestedTargets } from '@/lib/targets'
 import { getMuscleData } from '@/lib/train'
+import { targetsForRange } from '@/lib/diet'
 
 export type DayType = 'run' | 'lift' | 'both' | 'rest'
 
@@ -36,6 +37,9 @@ export type TodayData = {
   lastSyncAt: string | null
   lastWeighInAt: string | null
   nextLift: { name: string; groups: string[] } | null
+  hrvWeek: { date: string; hrv: number | null; low: number | null; high: number | null }[]
+  weightTrend: (number | null)[] // 7-day average for each of the last 21 days
+  habits: { logStreak: number; proteinDays: number; weighDays: number }
 }
 
 function mean(xs: number[]): number | null {
@@ -59,7 +63,7 @@ export async function getToday(): Promise<TodayData> {
     supabase.from('activities').select('id,activity_type')
       .gte('start_time', dayStartIso(weekStart(date))).ilike('activity_type', '%run%'),
     supabase.from('body_measurements').select('measured_at,weight_kg')
-      .not('weight_kg', 'is', null).gte('measured_at', dayStartIso(addDays(date, -13)))
+      .not('weight_kg', 'is', null).gte('measured_at', dayStartIso(addDays(date, -27)))
       .order('measured_at', { ascending: false }),
     supabase.from('meals').select('kcal,protein_g,carbs_g,fat_g')
       .gte('eaten_at', todayStart).lt('eaten_at', tomorrowStart),
@@ -71,6 +75,10 @@ export async function getToday(): Promise<TodayData> {
     // Fallback for "last synced" before the first sync that records it.
     supabase.from('daily_health').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
     getMuscleData(supabase).catch(() => null),
+  ])
+  const [recentMeals, recentTargets] = await Promise.all([
+    supabase.from('meals').select('eaten_at,protein_g').gte('eaten_at', dayStartIso(addDays(date, -59))),
+    targetsForRange(supabase, addDays(date, -7), addDays(date, -1)),
   ])
 
   const todayActivities = (acts.data ?? []) as ActivityRow[]
@@ -98,7 +106,34 @@ export async function getToday(): Promise<TodayData> {
   const cutoff = dayStartIso(addDays(date, -6))
   const weights = (body.data ?? []) as { measured_at: string; weight_kg: number }[]
   const recent = weights.filter((w) => w.measured_at >= cutoff).map((w) => Number(w.weight_kg))
-  const older = weights.filter((w) => w.measured_at < cutoff).map((w) => Number(w.weight_kg))
+  const older = weights.filter((w) => w.measured_at < cutoff && w.measured_at >= dayStartIso(addDays(date, -13))).map((w) => Number(w.weight_kg))
+  const weightOn = (d: string) => weights.filter((w) => localDate(new Date(w.measured_at)) === d).map((w) => Number(w.weight_kg))
+  const weightTrend = Array.from({ length: 21 }, (_, i) => {
+    const end = addDays(date, i - 20)
+    const vals = Array.from({ length: 7 }, (_, k) => weightOn(addDays(end, -k))).flat()
+    return vals.length ? Math.round(mean(vals)! * 10) / 10 : null
+  })
+
+  // Habits: days in a row with food logged (today counts once it has a meal),
+  // protein target hit in the last 7 full days, weigh-ins in the last 7 days.
+  const mealDays = new Map<string, number>()
+  for (const m of recentMeals.data ?? []) {
+    const d = localDate(new Date(m.eaten_at))
+    mealDays.set(d, (mealDays.get(d) ?? 0) + Number(m.protein_g))
+  }
+  let logStreak = 0
+  for (let d = mealDays.has(date) ? date : addDays(date, -1); mealDays.has(d); d = addDays(d, -1)) logStreak++
+  const proteinDays = [...recentTargets.entries()]
+    .filter(([d, t]) => t.protein_g && (mealDays.get(d) ?? 0) >= t.protein_g * 0.95).length
+  const weighDays = new Set(weights.filter((w) => w.measured_at >= cutoff).map((w) => localDate(new Date(w.measured_at)))).size
+  const healthRows = (health.data ?? []) as (DailyHealthRow & { date: string })[]
+  const num = (v: unknown) => (v == null ? null : Number(v))
+  const hrvWeek = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(date, i - 6)
+    const r = healthRows.find((h) => h.date === d)
+    return { date: d, hrv: num(r?.hrv_overnight_ms), low: num(r?.hrv_baseline_low), high: num(r?.hrv_baseline_high) }
+  })
+
 
   const eaten = (meals.data ?? []).reduce(
     (acc, m) => ({
@@ -130,6 +165,8 @@ export async function getToday(): Promise<TodayData> {
     lastSyncAt: (settingMap.last_sync as { at?: string } | undefined)?.at ?? lastHealth.data?.updated_at ?? null,
     nextLift: muscles ? { name: muscles.suggestion.name, groups: muscles.suggestion.groups } : null,
     lastWeighInAt: weights[0]?.measured_at ?? null,
+    hrvWeek, weightTrend,
+    habits: { logStreak, proteinDays, weighDays },
   }
 }
 

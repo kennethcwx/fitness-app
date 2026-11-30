@@ -122,6 +122,40 @@ export async function POST(request: Request) {
   })
 }
 
+// Edit a meal's name, time or totals. Changed totals replace the item breakdown
+// with one line, since the old items would no longer add up.
+export async function PATCH(request: Request) {
+  if (!(await isOwnerSession())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const body = (await request.json()) as {
+    id?: string; title?: string; eatenAt?: string; kcal?: number; protein_g?: number; carbs_g?: number; fat_g?: number
+  }
+  if (!body.id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
+  const supabase = await createClient()
+  const { data: meal } = await supabase.from('meals').select('kcal,protein_g,carbs_g,fat_g,description').eq('id', body.id).single()
+  if (!meal) return NextResponse.json({ error: 'Meal not found' }, { status: 404 })
+
+  const n = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.round(Number(v) * 10) / 10)
+  const totals = { kcal: n(body.kcal), protein_g: n(body.protein_g), carbs_g: n(body.carbs_g), fat_g: n(body.fat_g) }
+  const totalsChanged = (Object.keys(totals) as (keyof typeof totals)[])
+    .some((k) => totals[k] != null && Number(totals[k]) !== Number(meal[k]))
+  const update: Record<string, unknown> = {}
+  if (body.title?.trim()) update.description = body.title.trim()
+  if (body.eatenAt && !Number.isNaN(Date.parse(body.eatenAt))) update.eaten_at = new Date(body.eatenAt).toISOString()
+  for (const [k, v] of Object.entries(totals)) if (v != null) update[k] = v
+
+  const { error } = await supabase.from('meals').update(update).eq('id', body.id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (totalsChanged) {
+    await supabase.from('meal_items').delete().eq('meal_id', body.id)
+    await supabase.from('meal_items').insert({
+      meal_id: body.id, name: (update.description as string) ?? meal.description ?? 'Meal',
+      kcal: totals.kcal ?? meal.kcal, protein_g: totals.protein_g ?? meal.protein_g,
+      carbs_g: totals.carbs_g ?? meal.carbs_g, fat_g: totals.fat_g ?? meal.fat_g,
+    })
+  }
+  return NextResponse.json({ ok: true })
+}
+
 export async function DELETE(request: Request) {
   if (!(await isOwnerSession())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const id = new URL(request.url).searchParams.get('id')

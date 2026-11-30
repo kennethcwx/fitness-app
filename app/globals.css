@@ -587,3 +587,34 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .hero.recomp { display: block; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .card-head .sub { text-align: right; }
+
+/* ---------- Today ---------- */
+.hrv-week { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.hrv-week-label { font: 500 11px var(--font-body); color: var(--hero-sub); opacity: .8; }
+.hrv-bars { display: flex; align-items: flex-end; gap: 4px; height: 28px; }
+.hrv-bar { width: 8px; border-radius: 3px 3px 1px 1px; background: rgba(255,255,255,.18); }
+.hrv-bar.in { background: #C6F432; opacity: .55; }
+.hrv-bar.below { background: #FF8A3D; }
+.hrv-bar.above { background: #5CC8FF; }
+.hrv-bar.last { opacity: 1; }
+.fuel-head { color: inherit; text-decoration: none; align-items: baseline; }
+.fuel-head .chev { color: var(--muted); font-size: 18px; }
+.habits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px; }
+.habits div { display: flex; flex-direction: column; gap: 2px; }
+.habit-num { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.habit-of { font-size: 13px; color: var(--muted); font-weight: 500; }
+.habit-label { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.weight-spark { width: 90px; margin-left: auto; }
+.weight-spark .spark { padding-top: 0; }
+
+.daytype { position: relative; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); font: 600 13px var(--font-body); color: var(--text); }
+.daytype select { position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 16px; cursor: pointer; }
+.daytype-caret { color: var(--muted); font-size: 11px; }
+.daytype.pending { opacity: .6; }
+.recent-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.meal-edit .field input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 15px var(--font-body); }
+.meal-source { margin: 0; flex: 1; }
+.page-enter { animation: page-in .22s var(--ease) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
