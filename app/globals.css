@@ -501,3 +501,19 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 
 .meal-thumb.icon-tile { display: grid; place-items: center; background: color-mix(in srgb, var(--text) 7%, var(--surface)); color: color-mix(in srgb, var(--text) 75%, var(--surface)); }
 .meal-thumb.icon-tile.drink { background: color-mix(in srgb, var(--alt) 16%, var(--surface)); color: var(--alt); }
+
+/* ---------- Tab bar v2: icon + label, pill behind the active icon ---------- */
+.tabbar { padding: 6px 8px calc(env(safe-area-inset-bottom) + 2px); align-items: flex-start; }
+.tabbar a.tab { flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--muted); text-transform: none; font: 600 11px var(--font-body); letter-spacing: 0; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.tab-icon { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; transition: background .2s var(--ease), color .2s var(--ease); }
+.tabbar a.tab.active { color: var(--text); font-weight: 700; }
+.tabbar a.tab.active .tab-icon { background: color-mix(in srgb, var(--accent-bar) 18%, transparent); color: var(--accent-text); animation: tab-pop .28s var(--ease); }
+.tabbar a.tab.loading .tab-icon svg { animation: tab-wait 1s ease-in-out infinite; }
+@keyframes tab-pop { from { transform: scale(.82); } }
+@keyframes tab-wait { 50% { opacity: .45; } }
+.tabbar a.camera { flex: none; width: 52px; height: 52px; min-height: 52px; margin: 0 6px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); text-transform: none; transition: transform .08s var(--ease); }
+.tabbar a.camera.active { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent-bar); }
+.tabbar a.tab:active .tab-icon { transform: scale(.92); }
+@media (prefers-reduced-motion: reduce) { .tab-icon, .tabbar a.tab .tab-icon svg { animation: none !important; transition: none !important; } }
