@@ -686,3 +686,8 @@ html, body { overflow-x: clip; }
 .chart-tip { opacity: 0; transition: left .14s var(--ease), transform .14s var(--ease), opacity .15s; }
 .chart-tip.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .chart-cross, .chart-tip { transition: opacity .1s; } }
+
+/* iOS Safari zooms in on any text field under 16px, and the zoomed page can then
+   be dragged sideways. Every field is 16px, whatever its own rule says. */
+:is(input, select, textarea) { font-size: 16px !important; max-width: 100%; }
+.macro-field input { padding: 0 6px; }
