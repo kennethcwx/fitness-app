@@ -53,20 +53,32 @@ function parseEstimate(text: string): MealEstimate {
   return { title: String(raw.title ?? 'Meal'), items, confidence, notes: raw.notes ? String(raw.notes) : null }
 }
 
+/** The AI service is busy or down. The log screen offers manual entry for this. */
+export class EstimateUnavailable extends Error {}
+
+const BUSY = new Set([429, 500, 502, 503, 504])
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Free-tier Gemini often returns 503 "high demand". Each model has its own
+// capacity, so: try the main model twice, then the lighter models.
+function geminiModels(): string[] {
+  const list = [process.env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
+  return [...new Set(list)]
+}
+
 async function viaGemini(input: EstimateInput): Promise<string> {
-  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash'
   const parts: Record<string, unknown>[] = [{ text: PROMPT }]
   if (input.text) parts.push({ text: `Description: ${input.text}` })
   if (input.imageBase64) parts.push({ inline_data: { mime_type: input.mimeType ?? 'image/jpeg', data: input.imageBase64 } })
 
-  // Thinking defaults to medium on Gemini 3.5 Flash, which is slow and not
-  // needed to read a plate. Ask for minimal; if a model rejects that level,
-  // retry once with the model's default.
+  // Minimal thinking is enough to read a plate and much faster. If a model
+  // rejects that level, retry once with the model's default.
   const thinkingLevel = process.env.GEMINI_THINKING_LEVEL || 'minimal'
-  const call = (withThinking: boolean) =>
+  const call = (model: string, withThinking: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
+      signal: AbortSignal.timeout(25_000),
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
         generationConfig: {
@@ -75,13 +87,38 @@ async function viaGemini(input: EstimateInput): Promise<string> {
         },
       }),
     })
-  let res = await call(true)
-  if (res.status === 400) res = await call(false)
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(`Gemini error ${res.status}: ${JSON.stringify(body).slice(0, 300)}`)
-  const text = body?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
-  if (!text) throw new Error('Gemini returned no answer.')
-  return text
+
+  const started = Date.now()
+  let lastStatus = 0
+  for (const [i, model] of geminiModels().entries()) {
+    const attempts = i === 0 ? 2 : 1
+    for (let a = 0; a < attempts; a++) {
+      if (Date.now() - started > 40_000) break // leave time to answer before the request times out
+      let res: Response
+      try {
+        res = await call(model, true)
+        if (res.status === 400) res = await call(model, false)
+      } catch {
+        lastStatus = 504 // timed out or connection dropped
+        continue
+      }
+      if (res.ok) {
+        const body = await res.json().catch(() => ({}))
+        const text = body?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
+        if (text) return text
+        lastStatus = 502
+        continue
+      }
+      lastStatus = res.status
+      if (res.status === 404) break // model name not available on this key: try the next one
+      if (!BUSY.has(res.status)) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(`Gemini error ${res.status}: ${JSON.stringify(body).slice(0, 200)}`)
+      }
+      if (a < attempts - 1) await sleep(1200)
+    }
+  }
+  throw new EstimateUnavailable(`Gemini busy (last status ${lastStatus})`)
 }
 
 async function viaClaude(input: EstimateInput): Promise<string> {
@@ -111,6 +148,15 @@ async function viaClaude(input: EstimateInput): Promise<string> {
 export async function estimateMeal(input: EstimateInput): Promise<{ provider: string; estimate: MealEstimate; raw: string }> {
   if (!input.imageBase64 && !input.text?.trim()) throw new Error('Add a photo or a description.')
   const p = provider()
-  const raw = p === 'gemini' ? await viaGemini(input) : await viaClaude(input)
-  return { provider: p, estimate: parseEstimate(raw), raw }
+  try {
+    const raw = p === 'gemini' ? await viaGemini(input) : await viaClaude(input)
+    return { provider: p, estimate: parseEstimate(raw), raw }
+  } catch (err) {
+    // If Gemini is busy and a Claude key is set, use Claude instead.
+    if (err instanceof EstimateUnavailable && p === 'gemini' && process.env.ANTHROPIC_API_KEY) {
+      const raw = await viaClaude(input)
+      return { provider: 'claude', estimate: parseEstimate(raw), raw }
+    }
+    throw err
+  }
 }

@@ -53,7 +53,8 @@ const MACROS: { key: keyof MealItem; label: string }[] = [
 function stageText(seconds: number, hasPhoto: boolean): string {
   if (seconds < 2) return hasPhoto ? 'Sending photo' : 'Sending description'
   if (seconds < 8) return hasPhoto ? 'Reading your plate' : 'Working out portions'
-  return 'Still working. Plates with several items take longer'
+  if (seconds < 15) return 'Still working. Plates with several items take longer'
+  return 'The AI is busy, so trying a backup model'
 }
 
 export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: SavedMeal[]; recentMeals?: RecentMeal[]; date?: string }) {
@@ -74,6 +75,20 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
   const [meta, setMeta] = useState<{ provider: string; raw: string; photoPath: string | null; confidence: string; notes: string | null } | null>(null)
   const [eatenAt, setEatenAt] = useState(date ? `${date}T12:00` : nowLocalInput())
   const [saveFrequent, setSaveFrequent] = useState(false)
+  const [canManual, setCanManual] = useState(false)
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
+
+  // Skip the AI: one line to fill in, named from what you typed. Keeps a photo
+  // already uploaded by a failed estimate.
+  function enterManually() {
+    const name = text.trim() ? text.trim().replace(/^\w/, (c) => c.toUpperCase()) : 'Meal'
+    setError(null)
+    setTitle(name)
+    setItems([{ name, grams: null, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }])
+    setMeta({ provider: 'manual', raw: '', photoPath: failedPhoto, confidence: '', notes: null })
+    setEatenAt(date ? `${date}T12:00` : nowLocalInput())
+    setStep('review')
+  }
 
   // Warm up the Diet screen so the jump after saving is instant.
   useEffect(() => { router.prefetch('/diet') }, [router])
@@ -109,12 +124,12 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
     try {
       const res = await fetch('/api/meals/estimate', { method: 'POST', body: form, signal: abort.current.signal })
       const body = await res.json().catch(() => ({ error: 'The estimate didn’t come back. Check your connection and try again.' }))
-      if (!res.ok) { setError(body.error); setStep('input'); return }
+      if (!res.ok) { setError(body.error); setFailedPhoto(body.photoPath ?? null); setCanManual(true); setStep('input'); return }
       const est = body.estimate as MealEstimate
       setTitle(est.title)
       setItems(est.items)
       setMeta({ provider: body.provider, raw: body.raw, photoPath: body.photoPath, confidence: est.confidence, notes: est.notes })
-      setEatenAt(nowLocalInput())
+      setEatenAt(date ? `${date}T12:00` : nowLocalInput())
       setStep('review')
     } catch (err) {
       setStep('input')
@@ -204,7 +219,11 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           <input value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
 
-        {meta ? (
+        {meta?.provider === 'manual' ? (
+          <div className="notice">
+            <span>Type the calories and protein. Carbs and fat are optional, and you can split it into items with Add item.</span>
+          </div>
+        ) : meta ? (
           <div className={`notice ${low ? 'warn' : ''}`}>
             <span className={`confidence ${meta.confidence}`}>{meta.confidence} confidence</span>
             <span>{low ? 'Check the portions before saving.' : meta.notes ?? 'Adjust anything that looks off.'}</span>
@@ -292,7 +311,10 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           placeholder="e.g. chicken rice, extra chicken, half rice, iced kopi-o kosong" />
       </label>
       {error ? (
-        <div className="notice error-notice" role="alert"><span>{error}</span></div>
+        <div className="notice error-notice" role="alert">
+          <span>{error}</span>
+          {canManual ? <button type="button" className="chip" onClick={enterManually}>Enter it yourself</button> : null}
+        </div>
       ) : null}
 
       {estimating ? (
@@ -309,6 +331,11 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           Estimate calories and macros
         </button>
       )}
+      {!estimating ? (
+        <button type="button" className="text-link" style={{ alignSelf: 'center' }} onClick={enterManually}>
+          Know the numbers? Enter them yourself
+        </button>
+      ) : null}
 
       {savedMeals.length && !estimating ? (
         <section className="stack" aria-label="Frequent meals" style={{ marginTop: 12 }}>

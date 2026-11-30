@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { isOwnerSession } from '@/lib/auth'
-import { estimateMeal } from '@/lib/food-ai'
+import { EstimateUnavailable, estimateMeal } from '@/lib/food-ai'
 import { localDate } from '@/lib/dates'
 
 export const dynamic = 'force-dynamic'
@@ -40,6 +40,13 @@ export async function POST(request: Request) {
     const [result] = await Promise.all([estimateMeal({ imageBase64, mimeType, text: text || undefined }), upload])
     return NextResponse.json({ ...result, photoPath, text })
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 502 })
+    await upload
+    if (err instanceof EstimateUnavailable) {
+      return NextResponse.json({
+        error: 'The food AI is busy right now. Try again in a minute, or enter the numbers yourself.',
+        busy: true, photoPath, text,
+      }, { status: 503 })
+    }
+    return NextResponse.json({ error: (err as Error).message, photoPath, text }, { status: 502 })
   }
 }

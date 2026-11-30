@@ -691,3 +691,7 @@ html, body { overflow-x: clip; }
    be dragged sideways. Every field is 16px, whatever its own rule says. */
 :is(input, select, textarea) { font-size: 16px !important; max-width: 100%; }
 .macro-field input { padding: 0 6px; }
+
+.error-notice { flex-direction: column; align-items: flex-start; gap: 10px; }
+.error-notice .chip { color: var(--text); border-color: var(--line); }
+button.text-link { background: none; border: 0; cursor: pointer; font: inherit; }
