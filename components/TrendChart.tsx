@@ -100,7 +100,11 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
 
   return (
     <figure className={`chart tone-${tone}`}>
-      <div className="chart-tip" aria-hidden="true" style={{ visibility: h ? 'visible' : 'hidden', left: h ? `${(x(hover!) / W) * 100}%` : 0 }}>
+      <div className="chart-tip" aria-hidden="true" style={{
+        visibility: h ? 'visible' : 'hidden',
+        left: h ? `${(x(hover!) / W) * 100}%` : 0,
+        transform: `translate(${h && x(hover!) / W < 0.25 ? '-12%' : h && x(hover!) / W > 0.75 ? '-88%' : '-50%'}, -100%)`,
+      }}>
         {h ? (
           <>
             <span className="chart-tip-date">{fmtDate(h.date, dateFormat)}</span>
@@ -153,10 +157,10 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
         <rect x={PAD.l} y={0} width={plotW} height={H} fill="transparent" style={{ touchAction: 'pan-y' }}
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
       </svg>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>{label}</caption>
         <tbody>{data.filter((d) => d.value != null).map((d) => <tr key={d.date}><th>{fmtDate(d.date, dateFormat)}</th><td>{f(d.value!)} {unit}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </figure>
   )
 }

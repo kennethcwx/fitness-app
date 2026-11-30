@@ -5,7 +5,7 @@ import { BodyFigure } from '@/components/BodyFigure'
 import type { MuscleGroup } from '@/lib/muscles'
 import type { MuscleStatus } from '@/lib/train'
 
-const STATUS_LABEL = { fresh: 'Fresh', recovering: 'Recovering', recent: 'Trained' } as const
+const STATUS_LABEL = { fresh: 'Fresh', recovering: 'Recovering', recent: 'Needs rest' } as const
 const PLAYED_KEY = 'bodymap-played'
 const LAST_KEY = 'bodymap-last'
 
@@ -55,7 +55,7 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
       <div className="legend" aria-hidden="true">
         <span><i className="dot fresh" />Fresh</span>
         <span><i className="dot recovering" />Recovering</span>
-        <span><i className="dot recent" />Trained in 48 h</span>
+        <span><i className="dot recent" />Trained in last 48 h</span>
       </div>
 
       {sel ? (
