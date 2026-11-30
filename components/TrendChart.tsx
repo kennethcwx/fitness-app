@@ -100,8 +100,7 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
 
   return (
     <figure className={`chart tone-${tone}`}>
-      <div className="chart-tip" aria-hidden="true" style={{
-        visibility: h ? 'visible' : 'hidden',
+      <div className={`chart-tip${h ? ' on' : ''}`} aria-hidden="true" style={{
         left: h ? `${(x(hover!) / W) * 100}%` : 0,
         transform: `translate(${h && x(hover!) / W < 0.25 ? '-12%' : h && x(hover!) / W > 0.75 ? '-88%' : '-50%'}, -100%)`,
       }}>
@@ -153,7 +152,8 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
           </text>
         ))}
 
-        {hover != null ? <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={PAD.t + plotH} className="chart-cross" /> : null}
+        <line x1={0} x2={0} y1={PAD.t} y2={PAD.t + plotH} className={`chart-cross${hover != null ? ' on' : ''}`}
+          style={{ transform: `translateX(${x(hover ?? Math.max(0, lastIdx))}px)` }} />
         <rect x={PAD.l} y={0} width={plotW} height={H} fill="transparent" style={{ touchAction: 'pan-y' }}
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} />
       </svg>

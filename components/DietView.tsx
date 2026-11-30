@@ -4,6 +4,8 @@ import { addDays } from '@/lib/dates'
 import { mealSlot, type getDietDay, type MealView } from '@/lib/diet'
 import { MealRow } from '@/components/MealRow'
 import { Reveal } from '@/components/Reveal'
+import { Ring } from '@/components/Ring'
+import { WeekStrip } from '@/components/WeekStrip'
 import { DayTypeSwitch } from '@/components/DayTypeSwitch'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
@@ -12,21 +14,6 @@ function dayLabel(date: string, today: string): string {
   if (date === today) return 'Today'
   if (date === addDays(today, -1)) return 'Yesterday'
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(date + 'T00:00:00Z'))
-}
-
-function Ring({ value, target, size, stroke, className = '' }: { value: number; target: number | null; size: number; stroke: number; className?: string }) {
-  const r = (size - stroke) / 2
-  const p = target ? Math.min(1, value / target) : 0
-  const over = target != null && value > target * 1.05
-  return (
-    <svg className={`ring ${className}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" style={{ strokeWidth: stroke }} />
-      {p > 0 ? (
-        <circle cx={size / 2} cy={size / 2} r={r} pathLength={1} transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          className={`ring-fill ${over ? 'over' : 'fuel'}`} style={{ strokeWidth: stroke, ['--p' as string]: p }} />
-      ) : null}
-    </svg>
-  )
 }
 
 function MacroBar({ name, value, target, unit = 'g', tone }: { name: string; value: number; target: number | null; unit?: string; tone: 'p' | 'c' | 'f' }) {
@@ -56,31 +43,7 @@ export function DietView({ day }: { day: Awaited<ReturnType<typeof getDietDay>> 
     <main className="screen">
       <PageHeader title="Diet" meta={dayLabel(date, today)} />
 
-      <nav className="card week-strip" aria-label="Pick a day">
-        <Link href={`/diet?date=${prevWeek}`} className="week-arrow" aria-label="Previous week">‹</Link>
-        <div className="week-days">
-          {day.week.map((d) => {
-            const wd = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'narrow' }).format(new Date(d.date + 'T00:00:00Z'))
-            const inner = (
-              <>
-                <span className="wd">{wd}</span>
-                <span className="wd-ring">
-                  <Ring value={d.kcal} target={d.targetKcal} size={34} stroke={3.5} />
-                  <span className="wd-num mono">{Number(d.date.slice(8))}</span>
-                </span>
-                <span className={`wd-dot${d.date === today ? ' today' : ''}`} />
-              </>
-            )
-            return d.future
-              ? <span key={d.date} className="wd-cell future" aria-hidden="true">{inner}</span>
-              : <Link key={d.date} href={`/diet?date=${d.date}`} className={`wd-cell${d.date === date ? ' selected' : ''}`}
-                  aria-label={`${d.date}: ${d.kcal} kcal`} aria-current={d.date === date ? 'date' : undefined}>{inner}</Link>
-          })}
-        </div>
-        {nextWeek <= today
-          ? <Link href={`/diet?date=${nextWeek}`} className="week-arrow" aria-label="Next week">›</Link>
-          : <span className="week-arrow disabled" aria-hidden="true">›</span>}
-      </nav>
+      <WeekStrip week={day.week} date={date} today={today} prevWeek={prevWeek} nextWeek={nextWeek} />
 
       <Reveal className="card fuel-card" aria-label="Day totals">
         <div className="fuel-top">

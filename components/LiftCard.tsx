@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { NameSets } from '@/components/NameSets'
+import { Collapse } from '@/components/Collapse'
 import type { ExercisePick, RecentSession } from '@/lib/train'
 import type { ExerciseOption } from '@/lib/muscles'
 
@@ -34,7 +35,7 @@ export function LiftCard({ s, open: initiallyOpen, yourExercises, allExercises }
         <span className="lift-chev" aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
 
-      {open ? (
+      <Collapse open={open}>
         <div className="lift-body">
           {s.muscles.length ? (
             <div className="muscle-tags">{s.muscles.map((m) => <span key={m}>{title(m)}</span>)}</div>
@@ -58,7 +59,7 @@ export function LiftCard({ s, open: initiallyOpen, yourExercises, allExercises }
           ) : null}
           {s.unnamed ? <NameSets activityId={s.id} unnamed={s.unnamed} yourExercises={yourExercises} allExercises={allExercises} /> : null}
         </div>
-      ) : null}
+      </Collapse>
     </article>
   )
 }

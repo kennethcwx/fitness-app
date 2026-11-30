@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { BodyFigure } from '@/components/BodyFigure'
+import { Collapse } from '@/components/Collapse'
 import type { MuscleGroup } from '@/lib/muscles'
 import type { MuscleStatus } from '@/lib/train'
 
@@ -37,7 +38,9 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
 
   const byGroup = new Map(statuses.map((s) => [s.group, s]))
   const pick = (g: MuscleGroup) => setSelected((cur) => (cur === g ? null : g))
-  const sel = selected ? byGroup.get(selected) : null
+  const [shown, setShown] = useState<MuscleGroup | null>(null)
+  if (selected && selected !== shown) setShown(selected)
+  const sel = shown ? byGroup.get(shown) : null
 
   return (
     <div className="stack" style={{ gap: 10 }}>
@@ -58,8 +61,9 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
         <span><i className="dot recent" />Trained in last 48 h</span>
       </div>
 
+      <Collapse open={!!selected}>
       {sel ? (
-        <div className="muscle-detail" key={sel.group} aria-live="polite">
+        <div className="muscle-detail" aria-live="polite">
           <div className="bar-head">
             <span className="muscle-detail-name">{sel.group}</span>
             <span className={`status-pill ${sel.status}`}>{STATUS_LABEL[sel.status]}</span>
@@ -71,6 +75,7 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
           {sel.exercises.length ? <p className="sub" style={{ marginTop: 0 }}>{sel.exercises.join(', ')}</p> : null}
         </div>
       ) : null}
+      </Collapse>
 
       <ul className="muscle-list">
         {[...statuses].sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.sets7d - a.sets7d).map((m) => (

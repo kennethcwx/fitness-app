@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useSlidingIndicator } from '@/components/SlidingIndicator'
 import { Camera, ChartLine, Dumbbell, Gauge, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 
 // Lives in the root layout, so it stays on screen while pages load.
@@ -19,9 +20,10 @@ export function TabBar() {
   const pathname = usePathname()
   const [pending, setPending] = useState<string | null>(null)
   useEffect(() => setPending(null), [pathname])
+  const current = pending ?? pathname
+  const pill = useSlidingIndicator<HTMLElement>('.tab.active .tab-icon', [current])
   if (pathname.startsWith('/login')) return null
 
-  const current = pending ?? pathname
   const tab = (t: Tab) => {
     const active = t.match(current)
     return (
@@ -35,7 +37,8 @@ export function TabBar() {
   }
 
   return (
-    <nav className="tabbar" aria-label="Main">
+    <nav className="tabbar" aria-label="Main" ref={pill.ref}>
+      <span className={`tab-pill${pill.ready ? ' ready' : ''}`} style={pill.style} aria-hidden="true" />
       {tab(TABS[0])}
       {tab(TABS[1])}
       <Link href="/log" className={`camera${current.startsWith('/log') ? ' active' : ''}`} aria-label="Log a meal"

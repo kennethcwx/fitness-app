@@ -646,3 +646,43 @@ html, body { overflow-x: clip; }
 .unnamed-link .text-link { min-height: 0; white-space: nowrap; }
 .split-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; font-size: 14px; }
 .split-list .mono { display: inline-block; min-width: 22px; color: var(--accent-text); }
+
+/* ---------- Motion polish ---------- */
+:root { --spring: cubic-bezier(.32, 1.25, .5, 1); }
+.tabbar { position: fixed; }
+.tab-pill { position: absolute; left: 0; top: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent-bar) 18%, transparent); pointer-events: none; z-index: 0; }
+.tab-pill.ready { transition: transform .38s var(--spring), width .3s var(--ease), opacity .2s; }
+.tabbar a.tab { position: relative; z-index: 1; }
+.tabbar a.tab.active .tab-icon { background: transparent; animation: none; }
+.tabbar a.tab .tab-icon svg { transition: transform .25s var(--spring), stroke-width .2s; }
+.tabbar a.tab.active .tab-icon svg { transform: translateY(-1px) scale(1.06); }
+.tabbar a.tab .tab-label { transition: color .2s; }
+
+.seg-switch { position: relative; }
+.seg-switch a { position: relative; z-index: 1; transition: color .2s; }
+.seg-switch a.on { background: transparent; color: var(--bg); }
+.seg-thumb { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--text); pointer-events: none; }
+.seg-thumb.ready { transition: transform .35s var(--spring), width .3s var(--ease); }
+
+.week-days { position: relative; }
+.wd-cell { position: relative; z-index: 1; }
+.wd-cell.selected { background: transparent; }
+.wd-highlight { position: absolute; left: 0; top: 0; border-radius: 12px; background: var(--bg); pointer-events: none; }
+.wd-highlight.ready { transition: transform .35s var(--spring), width .3s var(--ease); }
+
+.collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s var(--ease), opacity .22s var(--ease); }
+.collapse.open { grid-template-rows: 1fr; opacity: 1; }
+.collapse-inner { overflow: hidden; min-height: 0; }
+.collapse .lift-body, .collapse .meal-detail, .collapse .muscle-detail { animation: none; }
+.collapse .muscle-detail { margin-top: 2px; }
+.lift-chev { transition: transform .3s var(--spring); }
+.lift-card.open .lift-chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .collapse, .tab-pill.ready, .seg-thumb.ready, .wd-highlight.ready, .lift-chev, .tabbar a.tab .tab-icon svg { transition: none !important; }
+}
+
+.chart-cross { opacity: 0; transition: transform .14s var(--ease), opacity .15s; }
+.chart-cross.on { opacity: 1; }
+.chart-tip { opacity: 0; transition: left .14s var(--ease), transform .14s var(--ease), opacity .15s; }
+.chart-tip.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .chart-cross, .chart-tip { transition: opacity .1s; } }

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { getTrends } from '@/lib/trends'
 import { PageHeader } from '@/components/PageHeader'
 import { TrendChart } from '@/components/TrendChart'
+import { SegSwitch } from '@/components/SegSwitch'
 
 const fmt = (n: number | null | undefined, d = 0) =>
   n == null ? '–' : n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })
@@ -23,10 +24,10 @@ export function TrendsView({ t }: { t: Awaited<ReturnType<typeof getTrends>> }) 
   return (
     <main className="screen">
       <PageHeader title="Trends" meta={
-        <span className="seg-switch" role="group" aria-label="Range">
-          <Link href="/trends?range=30" className={rangeDays === 30 ? 'on' : ''} aria-current={rangeDays === 30 ? 'page' : undefined}>30 days</Link>
-          <Link href="/trends" className={rangeDays === 90 ? 'on' : ''} aria-current={rangeDays === 90 ? 'page' : undefined}>90 days</Link>
-        </span>
+        <SegSwitch label="Range" value={String(rangeDays)} options={[
+          { value: '30', label: '30 days', href: '/trends?range=30' },
+          { value: '90', label: '90 days', href: '/trends' },
+        ]} />
       } />
 
       {/* ---------- Recomp check ---------- */}

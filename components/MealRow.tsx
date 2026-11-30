@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { DeleteMeal } from '@/components/DeleteMeal'
+import { Collapse } from '@/components/Collapse'
 import { showToast } from '@/lib/toast'
 import type { MealView } from '@/lib/diet'
 import { foodIcon } from '@/lib/food-icon'
@@ -81,7 +82,8 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
         </span>
       </button>
 
-      {open && editing ? (
+      <Collapse open={open}>
+      {editing ? (
         <div className="meal-detail meal-edit">
           <label className="field"><span className="field-label small">Name</span>
             <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
@@ -100,7 +102,7 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
           </div>
         </div>
       ) : null}
-      {open && !editing ? (
+      {!editing ? (
         <div className="meal-detail">
           <dl className="meal-macros">
             <div><dt>Protein</dt><dd className="mono">{Math.round(meal.protein)} g</dd></div>
@@ -123,6 +125,7 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
           </div>
         </div>
       ) : null}
+      </Collapse>
     </li>
   )
 }
