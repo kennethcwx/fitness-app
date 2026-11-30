@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { addDays, dayStartIso, localDate, weekStart } from '@/lib/dates'
 import { computeReadiness, type DailyHealthRow, type Readiness } from '@/lib/readiness'
 import { refreshSuggestedTargets } from '@/lib/targets'
+import { getMuscleData } from '@/lib/train'
 
 export type DayType = 'run' | 'lift' | 'both' | 'rest'
 
@@ -34,6 +35,7 @@ export type TodayData = {
   targets: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
   lastSyncAt: string | null
   lastWeighInAt: string | null
+  nextLift: { name: string; groups: string[] } | null
 }
 
 function mean(xs: number[]): number | null {
@@ -46,7 +48,7 @@ export async function getToday(): Promise<TodayData> {
   const todayStart = dayStartIso(date)
   const tomorrowStart = dayStartIso(addDays(date, 1))
 
-  const [health, acts, lift, weekRuns, body, meals, override, settings, targetRows] = await Promise.all([
+  const [health, acts, lift, weekRuns, body, meals, override, settings, targetRows, lastHealth, muscles] = await Promise.all([
     supabase.from('daily_health').select('date,sleep_seconds,sleep_score,hrv_overnight_ms,hrv_baseline_low,hrv_baseline_high,resting_hr')
       .lte('date', date).order('date', { ascending: false }).limit(8),
     supabase.from('activities').select('id,start_time,activity_type,name,distance_m,duration_s,avg_pace_s_per_km')
@@ -66,6 +68,9 @@ export async function getToday(): Promise<TodayData> {
     // All four day types in one go, so the right one is picked without a
     // second round trip once the day type is known.
     supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g'),
+    // Fallback for "last synced" before the first sync that records it.
+    supabase.from('daily_health').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+    getMuscleData(supabase).catch(() => null),
   ])
 
   const todayActivities = (acts.data ?? []) as ActivityRow[]
@@ -122,7 +127,8 @@ export async function getToday(): Promise<TodayData> {
       kcal: targetRow.data?.kcal ?? null, protein_g: targetRow.data?.protein_g ?? null,
       carbs_g: targetRow.data?.carbs_g ?? null, fat_g: targetRow.data?.fat_g ?? null,
     },
-    lastSyncAt: (settingMap.last_sync as { at?: string } | undefined)?.at ?? null,
+    lastSyncAt: (settingMap.last_sync as { at?: string } | undefined)?.at ?? lastHealth.data?.updated_at ?? null,
+    nextLift: muscles ? { name: muscles.suggestion.name, groups: muscles.suggestion.groups } : null,
     lastWeighInAt: weights[0]?.measured_at ?? null,
   }
 }
@@ -138,6 +144,9 @@ export async function getDayTargets(
       .gte('start_time', dayStartIso(date)).lt('start_time', dayStartIso(addDays(date, 1))),
     supabase.from('day_overrides').select('day_type').eq('date', date).maybeSingle(),
     supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g'),
+    // Fallback for "last synced" before the first sync that records it.
+    supabase.from('daily_health').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+    getMuscleData(supabase).catch(() => null),
   ])
   const types = (acts.data ?? []).map((a) => a.activity_type as string)
   const ran = types.some(isRun)

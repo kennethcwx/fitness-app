@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { formatHeaderDate, localDate } from '@/lib/dates'
 import { getToday, isLift, isRun } from '@/lib/today'
 import { SyncButton } from '@/components/SyncButton'
+import { hours } from '@/lib/readiness'
+
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
 export const dynamic = 'force-dynamic'
 
@@ -46,11 +49,11 @@ function fuelSentence(eaten: { kcal: number; protein_g: number }, targets: { kca
   if (!targets.kcal || !targets.protein_g) return 'Targets are being worked out from your Garmin data.'
   const proteinLeft = Math.round(targets.protein_g - eaten.protein_g)
   const kcalLeft = Math.round(targets.kcal - eaten.kcal)
-  if (eaten.kcal === 0) return `Nothing logged yet. Aim for ${Math.round(targets.protein_g)} g protein across your meals.`
-  if (proteinLeft <= 0 && kcalLeft >= 0) return `Protein target reached, with ${kcalLeft} kcal still to go.`
-  if (proteinLeft <= 0) return `Protein target reached. You’re ${-kcalLeft} kcal over for today.`
-  if (kcalLeft < 0) return `${proteinLeft} g protein still to go, but you’re ${-kcalLeft} kcal over. Pick lean protein.`
-  return `${proteinLeft} g protein and ${kcalLeft} kcal left today.`
+  if (eaten.kcal === 0) return `Nothing logged yet. Aim for ${fmt(targets.protein_g)} g protein across your meals.`
+  if (proteinLeft <= 0 && kcalLeft >= 0) return `Protein target reached, with ${fmt(kcalLeft)} kcal still to go.`
+  if (proteinLeft <= 0) return `Protein target reached. You’re ${fmt(-kcalLeft)} kcal over for today.`
+  if (kcalLeft < 0) return `${proteinLeft} g protein still to go, but you’re ${fmt(-kcalLeft)} kcal over. Pick lean protein.`
+  return `${proteinLeft} g protein and ${fmt(kcalLeft)} kcal left today.`
 }
 
 export default async function TodayPage() {
@@ -70,22 +73,36 @@ export default async function TodayPage() {
       </header>
       <SyncButton lastSyncAt={t.lastSyncAt} />
 
-      <section className="hero" aria-label="Readiness">
+      <section className="hero readiness" aria-label="Readiness">
+        <div className="label">Readiness</div>
         {t.readiness ? (
           <>
-            <div>
-              <div className="label">Readiness{t.readiness.score != null ? ` · sleep score ${t.readiness.score}` : ''}</div>
-              <div className={`hero-call ${t.readiness.call}`}>{t.readiness.call.toUpperCase()}</div>
-            </div>
-            <p className="hero-reason">{t.readiness.reason}</p>
+            <div className={`hero-call ${t.readiness.call}`}>{t.readiness.call.toUpperCase()}</div>
+            <p className="hero-advice">{t.readiness.reason}</p>
+            <dl className="stat-row">
+              <div>
+                <dt>Sleep</dt>
+                <dd>{t.readiness.sleepSeconds ? hours(t.readiness.sleepSeconds) : '–'}</dd>
+              </div>
+              <div>
+                <dt>Sleep score</dt>
+                <dd>{t.readiness.score ?? '–'}</dd>
+              </div>
+              <div>
+                <dt>HRV</dt>
+                <dd>
+                  {t.readiness.hrv != null ? <>{t.readiness.hrv}<span className="dd-unit"> ms</span></> : '–'}
+                  {t.readiness.hrvStatus ? (
+                    <span className={`dd-note ${t.readiness.hrvStatus}`}>
+                      {t.readiness.hrvStatus === 'in' ? 'normal' : t.readiness.hrvStatus === 'below' ? 'low' : 'high'}
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+            </dl>
           </>
         ) : (
-          <div>
-            <div className="label">Readiness</div>
-            <p className="hero-reason" style={{ textAlign: 'left', maxWidth: 'none', marginTop: 8 }}>
-              No HRV reading for last night yet. Wear your watch to bed, then tap Sync now in the morning.
-            </p>
-          </div>
+          <p className="hero-advice">No HRV reading for last night yet. Wear your watch to bed, then tap Sync now in the morning.</p>
         )}
       </section>
 
@@ -101,7 +118,7 @@ export default async function TodayPage() {
         <Link href="/train" className="card card-link">
           <div className="label" style={{ color: 'var(--accent-text)' }}>Last lift</div>
           <div className="big">{liftDays == null ? 'None yet' : dayWord(liftDays)}</div>
-          <div className="sub">{liftDays != null && liftDays >= 3 ? 'Muscles are fresh' : (lift ?? t.lastLift)?.name ?? 'See suggested session'}</div>
+          <div className="sub">{lift ? 'Done today' : t.nextLift ? `Next up: ${t.nextLift.name.toLowerCase()} day` : 'See suggested session'}</div>
         </Link>
       </div>
 
@@ -109,7 +126,7 @@ export default async function TodayPage() {
         <div className="bar-head" style={{ alignItems: 'baseline' }}>
           <span className="display" style={{ fontSize: 20 }}>Fuel · {DAY_LABEL[t.dayType]}</span>
           <span className="mono" style={{ fontSize: 12 }}>
-            {Math.round(t.eaten.kcal)}{t.targets.kcal ? ` / ${Math.round(t.targets.kcal)}` : ''} kcal
+            {fmt(t.eaten.kcal)}{t.targets.kcal ? ` / ${fmt(t.targets.kcal)}` : ''} kcal
           </span>
         </div>
         <p className="fuel-sentence">{fuelSentence(t.eaten, t.targets)}</p>
@@ -126,14 +143,14 @@ export default async function TodayPage() {
 
       <Link href="/body" className="card card-link" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <div>
-          <div className="label">Weight · 7-day average</div>
+          <div className="label">Weight, 7-day average</div>
           <div className="sub">
             {weighDays == null ? 'No weigh-ins yet'
-              : `Last weigh-in ${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? ` · inside ${t.weightBand[0]}–${t.weightBand[1]} kg` : ` · outside ${t.weightBand[0]}–${t.weightBand[1]} kg`) : ''}`}
+              : `Weighed in ${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? `. In your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : `. Outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
           </div>
         </div>
         <div className="display" style={{ fontSize: 26, whiteSpace: 'nowrap' }}>
-          {t.weight7d != null ? `${t.weight7d.toFixed(1)} kg` : '–'}
+          {t.weight7d != null ? <>{t.weight7d.toFixed(1)}<span className="unit-lc"> kg</span></> : '–'}
           {weightDelta != null && Math.abs(weightDelta) >= 0.05 ? (
             <span style={{ fontSize: 16, color: 'var(--muted)', marginLeft: 6 }}>
               {weightDelta < 0 ? '↓' : '↑'}{Math.abs(weightDelta).toFixed(1)}

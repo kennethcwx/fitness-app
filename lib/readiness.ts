@@ -10,13 +10,27 @@ export type DailyHealthRow = {
   resting_hr: number | null
 }
 
-export type Readiness = { call: ReadinessCall; score: number | null; reason: string } | null
+export type Readiness = {
+  call: ReadinessCall
+  score: number | null      // Garmin sleep score
+  reason: string            // what to do today
+  why: string               // the main signals behind the call
+  sleepSeconds: number | null
+  hrv: number | null
+  hrvStatus: 'below' | 'in' | 'above' | null
+} | null
+
+const ADVICE: Record<ReadinessCall, string> = {
+  push: 'Good day for intervals or a heavy lift.',
+  maintain: 'Train, but keep the intensity moderate.',
+  recover: 'Keep it easy today: a walk, mobility or rest.',
+}
 
 function avg(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 }
 
-function hours(seconds: number): string {
+export function hours(seconds: number): string {
   const h = Math.floor(seconds / 3600)
   const m = Math.round((seconds % 3600) / 60)
   return `${h}h ${m}m`
@@ -62,7 +76,13 @@ export function computeReadiness(history: DailyHealthRow[]): Readiness {
   }
 
   const call: ReadinessCall = points >= 2 ? 'push' : points >= 0 ? 'maintain' : 'recover'
-  const sleep = today.sleep_seconds ? `${hours(today.sleep_seconds)} sleep. ` : ''
-  const text = notes.slice(0, 2).join(', ')
-  return { call, score: today.sleep_score, reason: sleep + text.charAt(0).toUpperCase() + text.slice(1) + '.' }
+  const text = notes.slice(0, 2).join(', ').replace(/^HRV \d+ ms, /, 'HRV ')
+  const hrvStatus = today.hrv_baseline_low != null && today.hrv_baseline_high != null
+    ? hrv < today.hrv_baseline_low ? 'below' : hrv > today.hrv_baseline_high ? 'above' : 'in'
+    : null
+  return {
+    call, score: today.sleep_score, reason: ADVICE[call],
+    why: text.charAt(0).toUpperCase() + text.slice(1) + '.',
+    sleepSeconds: today.sleep_seconds, hrv, hrvStatus,
+  }
 }
