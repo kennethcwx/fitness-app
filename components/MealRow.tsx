@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { DeleteMeal } from '@/components/DeleteMeal'
 import { showToast } from '@/lib/toast'
 import type { MealView } from '@/lib/diet'
+import { foodIcon } from '@/lib/food-icon'
 
 function time(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -18,6 +19,7 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
   // Split of energy by macro, for the thin bar under each meal.
   const pk = meal.protein * 4, ck = meal.carbs * 4, fk = meal.fat * 9
   const total = pk + ck + fk
+  const { Icon, kind } = foodIcon(meal.title, meal.items.map((i) => i.name))
   const itemLine = meal.items.length > 1 ? meal.items.map((i) => i.name).join(', ') : null
 
   async function logAgain() {
@@ -40,7 +42,7 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
       <button type="button" className="meal-main" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {meal.photoUrl
           ? <img src={meal.photoUrl} alt="" className="meal-thumb" />
-          : <span className="meal-thumb mono-tile" aria-hidden="true">{meal.title.trim()[0]?.toUpperCase() ?? 'M'}</span>}
+          : <span className={`meal-thumb icon-tile ${kind}`} aria-hidden="true"><Icon size={24} strokeWidth={1.75} /></span>}
         <span className="meal-text">
           <span className="meal-title">{meal.title}</span>
           <span className="meal-meta">{time(meal.eatenAt)}{itemLine ? ` · ${itemLine}` : ''}</span>

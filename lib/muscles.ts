@@ -54,3 +54,16 @@ export function prettyExercise(category: string | null, subCategory: string | nu
   const raw = subCategory || category || 'Unknown'
   return raw.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
 }
+
+// Exercises you can pick when naming Garmin's "Unknown" sets in the app.
+export type ExerciseOption = { key: string; name: string; muscles: MuscleGroup[] }
+export const EXERCISE_OPTIONS: ExerciseOption[] = [
+  ...Object.entries(BY_SUBCATEGORY).map(([k, m]) => ({ key: k, name: prettyExercise(null, k), muscles: m })),
+  ...Object.entries(BY_CATEGORY)
+    .filter(([k]) => !['HIP_STABILITY', 'CORE'].includes(k))
+    .map(([k, m]) => ({ key: k, name: prettyExercise(k, null), muscles: m })),
+].sort((a, b) => a.name.localeCompare(b.name))
+
+export function exerciseByKey(key: string): ExerciseOption | undefined {
+  return EXERCISE_OPTIONS.find((e) => e.key === key)
+}

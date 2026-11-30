@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, dayStartIso, localDate, weekStart } from '@/lib/dates'
-import { MUSCLE_GROUPS, type MuscleGroup } from '@/lib/muscles'
+import { EXERCISE_OPTIONS, MUSCLE_GROUPS, exerciseByKey, type MuscleGroup } from '@/lib/muscles'
 
 // ---------- Muscle freshness ----------
 
@@ -10,10 +10,17 @@ export type MuscleStatus = {
   exercises: string[] // named exercises that hit this muscle in the last 7 days, most sets first
 }
 
-export type SessionExercise = { name: string; sets: number; reps: number; weight: number | null; heavier: boolean }
+export type SessionExercise = { name: string; sets: number; reps: number; weight: number | null; heavier: boolean; labelled: boolean }
+export type Unnamed = {
+  sets: number; repsPerSet: number | null; maxWeight: number | null
+  labels: { key: string; name: string; sets: number }[]
+  guess: { key: string; name: string; why: string } | null
+}
 export type RecentSession = {
   id: string; start: string; exercises: SessionExercise[]; muscles: MuscleGroup[]; totalSets: number; unnamedSets: number
+  unnamed: Unnamed | null
 }
+export type ExercisePick = { key: string; name: string }
 
 const SPLITS: { name: string; groups: MuscleGroup[] }[] = [
   { name: 'Push', groups: ['chest', 'shoulders', 'triceps'] },
@@ -30,14 +37,58 @@ type LiftRow = {
   reps: number | null
   activity_id: string
   activities: { start_time: string; name: string | null } | null
+  labelled?: boolean
+}
+
+type LiftLabels = Record<string, { key: string; sets: number }[]>
+const isUnknown = (r: LiftRow) => !r.category || r.category === 'UNKNOWN'
+
+// Swap Garmin's Unknown group for the names given in the app, while Garmin still says Unknown.
+function applyLabels(rows: LiftRow[], labels: LiftLabels): LiftRow[] {
+  const out: LiftRow[] = []
+  for (const r of rows) {
+    const ls = labels[r.activity_id]
+    if (!ls?.length || !isUnknown(r)) { out.push(r); continue }
+    const total = r.sets ?? 1
+    let left = total
+    for (const l of ls) {
+      const ex = exerciseByKey(l.key)
+      const n = Math.min(l.sets, left)
+      if (!ex || n <= 0) continue
+      left -= n
+      out.push({ ...r, category: ex.key, exercise: ex.name, muscle_groups: ex.muscles, sets: n,
+        reps: r.reps != null ? Math.round((r.reps * n) / total) : null, weight_kg: null, labelled: true })
+    }
+    if (left > 0) out.push({ ...r, sets: left, reps: r.reps != null ? Math.round((r.reps * left) / total) : null })
+  }
+  return out
 }
 
 export async function getMuscleData(db: SupabaseClient) {
   const since = new Date(Date.now() - 21 * 86_400_000).toISOString()
-  const { data } = await db.from('lift_sets')
-    .select('muscle_groups,sets,category,exercise,weight_kg,reps,activity_id,activities!inner(start_time,name)')
-    .gte('activities.start_time', since)
-  const rows = (data ?? []) as unknown as LiftRow[]
+  const [{ data }, { data: labelRow }] = await Promise.all([
+    db.from('lift_sets')
+      .select('muscle_groups,sets,category,exercise,weight_kg,reps,activity_id,activities!inner(start_time,name)')
+      .gte('activities.start_time', since),
+    db.from('settings').select('value').eq('key', 'lift_labels').maybeSingle(),
+  ])
+  const labels = (labelRow?.value as LiftLabels) ?? {}
+  const garminRows = (data ?? []) as unknown as LiftRow[]
+  const rows = applyLabels(garminRows, labels)
+
+  // Your exercises, from Garmin-named sets, most used first: the quick picks when naming sets.
+  const named = garminRows.filter((r) => !isUnknown(r) && r.exercise)
+  const optionByName = new Map(EXERCISE_OPTIONS.map((o) => [o.name, o]))
+  const useCount = new Map<string, number>()
+  for (const r of named) if (optionByName.has(r.exercise!)) useCount.set(r.exercise!, (useCount.get(r.exercise!) ?? 0) + (r.sets ?? 1))
+  const yourExercises: ExercisePick[] = [...useCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(([n]) => ({ key: optionByName.get(n)!.key, name: n }))
+  const history = [...useCount.keys()].map((name) => {
+    const rs = named.filter((r) => r.exercise === name)
+    const w = Math.max(...rs.map((r) => Number(r.weight_kg ?? 0)))
+    const rps = rs.reduce((a, r) => a + (r.reps ?? 0), 0) / Math.max(1, rs.reduce((a, r) => a + (r.sets ?? 1), 0))
+    return { opt: optionByName.get(name)!, w, rps }
+  })
 
   const now = Date.now()
   const weekAgo = now - 7 * 86_400_000
@@ -80,8 +131,8 @@ export async function getMuscleData(db: SupabaseClient) {
   // Newest first; "heavier" compares with the most recent earlier session that had the same exercise.
   const ordered = [...sessions.entries()].sort((a, b) => b[1].start.localeCompare(a[1].start))
   const recentSessions: RecentSession[] = ordered.slice(0, 4).map(([id, s]) => {
-    const named = s.items.filter((i) => i.category !== 'UNKNOWN' && i.exercise)
-    const exercises = named.sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 5).map((i) => {
+    const namedItems = s.items.filter((i) => !isUnknown(i) && i.exercise)
+    const exercises = namedItems.sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 5).map((i) => {
       const prev = ordered.find(([, o]) => o.start < s.start && o.items.some((x) => x.exercise === i.exercise && x.weight_kg != null))
       const prevW = prev ? Math.max(...prev[1].items.filter((x) => x.exercise === i.exercise).map((x) => x.weight_kg ?? 0)) : null
       return {
@@ -90,17 +141,45 @@ export async function getMuscleData(db: SupabaseClient) {
         reps: i.sets ? Math.round((i.reps ?? 0) / i.sets) : (i.reps ?? 0),
         weight: i.weight_kg,
         heavier: prevW != null && i.weight_kg != null && i.weight_kg > prevW,
+        labelled: !!i.labelled,
       }
     })
+    const muscles = [...new Set(s.items.flatMap((i) => i.muscle_groups ?? []))] as MuscleGroup[]
+
+    // What's still unnamed, what you've named, and a best guess for the rest.
+    const garminUnknown = garminRows.filter((r) => r.activity_id === id && isUnknown(r))
+    const rest = s.items.filter((i) => isUnknown(i))
+    let unnamed: Unnamed | null = null
+    if (garminUnknown.length) {
+      const sets = rest.reduce((a, i) => a + (i.sets ?? 1), 0)
+      const allSets = garminUnknown.reduce((a, i) => a + (i.sets ?? 1), 0)
+      const allReps = garminUnknown.reduce((a, i) => a + (i.reps ?? 0), 0)
+      const repsPerSet = allReps ? Math.round(allReps / allSets) : null
+      const maxWeight = Math.max(0, ...garminUnknown.map((r) => Number(r.weight_kg ?? 0))) || null
+      let guess: Unnamed['guess'] = null
+      if (sets > 0 && maxWeight) {
+        const ranked = history.map((h) => ({
+          h,
+          score: Math.abs(maxWeight - h.w) / Math.max(h.w, 1)
+            + (repsPerSet ? 0.5 * Math.abs(repsPerSet - h.rps) / Math.max(h.rps, 1) : 0)
+            - (h.opt.muscles.some((m) => muscles.includes(m)) ? 0.15 : 0),
+        })).sort((a, b) => a.score - b.score)
+        const best = ranked[0]
+        if (best && best.score < 0.3) guess = { key: best.h.opt.key, name: best.h.opt.name, why: `you usually do it around ${Math.round(best.h.w)} kg` }
+      }
+      unnamed = {
+        sets, repsPerSet, maxWeight, guess,
+        labels: (labels[id] ?? []).map((l) => ({ key: l.key, name: exerciseByKey(l.key)?.name ?? l.key, sets: l.sets })),
+      }
+    }
     return {
-      id, start: s.start, exercises,
-      muscles: [...new Set(s.items.flatMap((i) => i.muscle_groups ?? []))] as MuscleGroup[],
+      id, start: s.start, exercises, muscles, unnamed,
       totalSets: s.items.reduce((a, i) => a + (i.sets ?? 1), 0),
-      unnamedSets: s.items.filter((i) => !i.muscle_groups?.length).reduce((a, i) => a + (i.sets ?? 1), 0),
+      unnamedSets: rest.reduce((a, i) => a + (i.sets ?? 1), 0),
     }
   })
 
-  return { statuses, suggestion, unknownSets, totalSets, recentSessions }
+  return { statuses, suggestion, unknownSets, totalSets, recentSessions, yourExercises }
 }
 
 // ---------- Running ----------

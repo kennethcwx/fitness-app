@@ -4,6 +4,10 @@ import { BodyMap } from '@/components/BodyMap'
 import { Reveal } from '@/components/Reveal'
 import { Sparkline } from '@/components/Sparkline'
 import { CountUpTime } from '@/components/CountUp'
+import { NameSets } from '@/components/NameSets'
+import { EXERCISE_OPTIONS } from '@/lib/muscles'
+
+const ALL_EXERCISES = EXERCISE_OPTIONS.map(({ key, name }) => ({ key, name }))
 
 function shortDate(date: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(date + 'T00:00:00Z'))
@@ -53,7 +57,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
               <span><strong className="mono">{muscles.unknownSets}</strong> of {muscles.totalSets} sets this week are unnamed</span>
               <span className="text-link" aria-hidden="true">How to fix</span>
             </summary>
-            <p>Garmin logged them as &quot;Unknown&quot;, so they aren&apos;t counted on the map. Pick the exercise on your watch between sets, or edit the workout in Garmin Connect, and they&apos;ll show up after the next sync.</p>
+            <p>Garmin logged them as &quot;Unknown&quot;, so they aren&apos;t counted on the map. Tap &quot;Name them&quot; on a workout below to fix it here. For the future, pick the exercise on your watch between sets, or start a saved Garmin workout so sets are named for you.</p>
           </details>
         ) : null}
       </section>
@@ -76,7 +80,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
                 <ul className="lift-list">
                   {s.exercises.map((e) => (
                     <li key={e.name}>
-                      <span className="lift-name">{e.name}</span>
+                      <span className="lift-name">{e.name}{e.labelled ? <span className="named-tag">named by you</span> : null}</span>
                       <span className="set-dots" aria-label={`${e.sets} sets`}>
                         {Array.from({ length: Math.min(e.sets, 8) }, (_, i) => <i key={i} />)}
                       </span>
@@ -87,7 +91,8 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
                     </li>
                   ))}
                 </ul>
-              ) : <p className="sub" style={{ margin: 0 }}>No exercises named on Garmin.</p>}
+              ) : null}
+              {s.unnamed ? <NameSets activityId={s.id} unnamed={s.unnamed} yourExercises={muscles.yourExercises} allExercises={ALL_EXERCISES} /> : null}
             </article>
           ))}
         </section>

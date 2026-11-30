@@ -480,3 +480,24 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .bar.f > span, .dot.f { background: var(--muted); }
 .bar.over > span { background: var(--recover); }
 .bar-head .dot { margin-right: 4px; vertical-align: 1px; }
+
+/* Naming Garmin's unknown sets */
+.name-sets { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.name-sets-open { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px dashed var(--line); background: transparent; color: var(--text); font: 500 13px var(--font-body); cursor: pointer; text-align: left; }
+.name-sets-open .text-link { min-height: 0; white-space: nowrap; }
+.muted-inline { color: var(--muted); }
+.name-sets-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg); animation: rise .2s var(--ease); }
+.name-sets-panel .chip { min-height: 40px; }
+.guess p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.name-sets-select { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 15px var(--font-body); }
+.stepper-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.stepper { display: inline-flex; align-items: center; gap: 10px; }
+.stepper button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 18px; cursor: pointer; }
+.stepper button:disabled { opacity: .35; }
+.label-chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; min-height: 34px; border-radius: 999px; background: color-mix(in srgb, var(--accent-bar) 16%, transparent); color: var(--text); font: 500 13px var(--font-body); }
+.label-chip .mono { color: var(--muted); font-size: 12px; }
+.label-chip button { width: 28px; height: 28px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; }
+.named-tag { margin-left: 6px; font: 500 10px var(--font-body); color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); vertical-align: 1px; }
+
+.meal-thumb.icon-tile { display: grid; place-items: center; background: color-mix(in srgb, var(--text) 7%, var(--surface)); color: color-mix(in srgb, var(--text) 75%, var(--surface)); }
+.meal-thumb.icon-tile.drink { background: color-mix(in srgb, var(--alt) 16%, var(--surface)); color: var(--alt); }
