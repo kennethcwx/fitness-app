@@ -4,8 +4,9 @@ import { TrainView } from '@/components/TrainView'
 
 export const dynamic = 'force-dynamic'
 
-export default async function TrainPage() {
+export default async function TrainPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
+  const { all } = await searchParams
   const supabase = await createClient()
-  const [muscles, runs] = await Promise.all([getMuscleData(supabase), getRunData(supabase)])
+  const [muscles, runs] = await Promise.all([getMuscleData(supabase, all ? 30 : 4), getRunData(supabase)])
   return <TrainView muscles={muscles} runs={runs} />
 }

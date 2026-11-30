@@ -5,7 +5,7 @@ import { BodyMap } from '@/components/BodyMap'
 import { Reveal } from '@/components/Reveal'
 import { Sparkline } from '@/components/Sparkline'
 import { CountUpTime } from '@/components/CountUp'
-import { NameSets } from '@/components/NameSets'
+import { LiftCard } from '@/components/LiftCard'
 import { EXERCISE_OPTIONS } from '@/lib/muscles'
 
 const ALL_EXERCISES = EXERCISE_OPTIONS.map(({ key, name }) => ({ key, name }))
@@ -28,6 +28,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
   const thisWeek = runs.weekly.at(-1)!
   const easyPct = runs.runCount4w ? runs.easyRunCount4w / runs.runCount4w : 0
   const target = new Set(muscles.suggestion.groups)
+  const firstUnnamed = muscles.recentSessions.find((s) => s.unnamedSets > 0)?.id ?? null
 
   return (
     <main className="screen">
@@ -53,49 +54,25 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
         <div className="bar-head"><span className="label">Muscle freshness</span><span className="hint">Tap a muscle</span></div>
         <BodyMap statuses={muscles.statuses} />
         {muscles.unknownSets > 0 ? (
-          <details className="notice warn unnamed">
-            <summary>
-              <span><strong className="mono">{muscles.unknownSets}</strong> of {muscles.totalSets} sets this week are unnamed</span>
-              <span className="text-link" aria-hidden="true">How to fix</span>
-            </summary>
-            <p>Garmin logged them as &quot;Unknown&quot;, so they aren&apos;t counted on the map. Tap &quot;Name them&quot; on a workout below to fix it here. For the future, pick the exercise on your watch between sets, or start a saved Garmin workout so sets are named for you.</p>
-          </details>
+          <a className="notice warn unnamed-link" href={firstUnnamed ? `#lift-${firstUnnamed}` : '#lifts'}>
+            <span><strong className="mono">{muscles.unknownSets}</strong> of {muscles.totalSets} sets this week aren&apos;t on the map yet</span>
+            <span className="text-link">Name them ↓</span>
+          </a>
         ) : null}
       </section>
 
       {muscles.recentSessions.length ? (
-        <section className="stack" aria-label="Recent lifts">
-          <div className="label" style={{ padding: '0 2px' }}>Recent lifts</div>
-          {muscles.recentSessions.map((s) => (
-            <article key={s.id} className="card lift-card">
-              <div className="lift-head">
-                <BodyFigure height={64} label={`Worked: ${s.muscles.join(', ') || 'not named'}`} classFor={(g) => (s.muscles.includes(g) ? 'm-hit' : 'm-none')} />
-                <div style={{ minWidth: 0 }}>
-                  <div className="lift-date">{shortDate(s.start.slice(0, 10))}</div>
-                  <div className="sub" style={{ marginTop: 2 }}>
-                    <span className="mono">{s.totalSets}</span> sets{s.unnamedSets ? <> · <span className="mono">{s.unnamedSets}</span> unnamed</> : null}
-                  </div>
-                </div>
-              </div>
-              {s.exercises.length ? (
-                <ul className="lift-list">
-                  {s.exercises.map((e) => (
-                    <li key={e.name}>
-                      <span className="lift-name">{e.name}{e.labelled ? <span className="named-tag">named by you</span> : null}</span>
-                      <span className="set-dots" aria-label={`${e.sets} sets`}>
-                        {Array.from({ length: Math.min(e.sets, 8) }, (_, i) => <i key={i} />)}
-                      </span>
-                      <span className="lift-load mono">
-                        {e.reps}{e.weight ? <> × {e.weight}<span className="unit"> kg</span></> : null}
-                        {e.heavier ? <span className="up" title="Heavier than last time" aria-label="heavier than last time">↑</span> : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {s.unnamed ? <NameSets activityId={s.id} unnamed={s.unnamed} yourExercises={muscles.yourExercises} allExercises={ALL_EXERCISES} /> : null}
-            </article>
+        <section className="stack" id="lifts" aria-label="Recent lifts">
+          <div className="card-head" style={{ padding: '0 2px' }}>
+            <span className="section-title">Recent lifts</span>
+            <span className="sub" style={{ margin: 0 }}>Tap a workout to open it</span>
+          </div>
+          {muscles.recentSessions.map((s, i) => (
+            <LiftCard key={s.id} s={s} open={i === 0 || s.id === firstUnnamed} yourExercises={muscles.yourExercises} allExercises={ALL_EXERCISES} />
           ))}
+          {muscles.sessionCount > muscles.recentSessions.length ? (
+            <a href="/train?all=1#lifts" className="btn btn-quiet btn-link">Show older workouts ({muscles.sessionCount - muscles.recentSessions.length})</a>
+          ) : null}
         </section>
       ) : null}
 

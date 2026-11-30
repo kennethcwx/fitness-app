@@ -626,3 +626,23 @@ html, body { overflow-x: clip; }
 .m-recent > path { fill: var(--recover); }
 .dot.recent { background: var(--recover); opacity: 1; }
 .status-pill.recent { color: var(--recover); }
+
+/* ---------- Lift cards v2 ---------- */
+.lift-card { padding: 0; }
+.lift-toggle { width: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "when chev" "type chev" "sum badge"; gap: 2px 12px; align-items: center; padding: 14px; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.lift-when { grid-area: when; font-size: 12px; font-weight: 600; color: var(--muted); }
+.lift-type { grid-area: type; font: 800 22px/1.05 var(--font-display); text-transform: uppercase; }
+.lift-summary { grid-area: sum; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.lift-chev { grid-area: chev; width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+.unnamed-badge { grid-area: badge; font: 600 11px var(--font-body); color: var(--recover); padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.lift-body { padding: 0 14px 14px; animation: rise .2s var(--ease); }
+.muscle-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.muscle-tags span { font: 600 11px var(--font-body); padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent-bar) 16%, transparent); color: var(--accent-text); }
+.lift-list li { grid-template-columns: minmax(0, 1fr) auto auto 52px; }
+.lift-load { min-width: 0; font-size: 13px; white-space: nowrap; }
+.lift-load .unit { color: var(--muted); font-size: 11px; }
+.gain { font: 700 11px var(--font-mono); color: var(--accent-text); text-align: right; }
+.unnamed-link { color: var(--text); text-decoration: none; justify-content: space-between; align-items: center; flex-wrap: nowrap; }
+.unnamed-link .text-link { min-height: 0; white-space: nowrap; }
+.split-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; font-size: 14px; }
+.split-list .mono { display: inline-block; min-width: 22px; color: var(--accent-text); }

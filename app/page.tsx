@@ -12,6 +12,17 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
 export const dynamic = 'force-dynamic'
 
+// Readiness is about intensity, not which muscles to train, so the calls avoid
+// split names like "push".
+const CALL_LABEL = { push: 'GO HARD', maintain: 'STEADY', recover: 'RECOVER' } as const
+function advice(call: keyof typeof CALL_LABEL, fallback: string, nextLift: string | null): string {
+  if (!nextLift) return fallback
+  const s = nextLift.toLowerCase()
+  if (call === 'push') return `Good day for a heavy ${s} session or intervals.`
+  if (call === 'maintain') return `Train at moderate effort: a ${s} session or an easy run.`
+  return fallback
+}
+
 const DAY_LABEL = { run: 'Run day', lift: 'Lift day', both: 'Run + lift day', rest: 'Rest day' } as const
 
 function pace(sPerKm: number | null): string | null {
@@ -98,8 +109,8 @@ export default async function TodayPage() {
         <div className="label">Readiness</div>
         {t.readiness ? (
           <>
-            <div className={`hero-call ${t.readiness.call}`}>{t.readiness.call.toUpperCase()}</div>
-            <p className="hero-advice">{t.readiness.reason}</p>
+            <div className={`hero-call ${t.readiness.call}`}>{CALL_LABEL[t.readiness.call]}</div>
+            <p className="hero-advice">{advice(t.readiness.call, t.readiness.reason, lift ? null : t.nextLift?.name ?? null)}</p>
             <dl className="stat-row">
               <div>
                 <dt>Sleep</dt>

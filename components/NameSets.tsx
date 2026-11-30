@@ -42,7 +42,25 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
     if (res.ok) { showToast(`Removed ${name}`, 'success'); router.refresh() } else showToast('Couldn’t remove. Try again.', 'error')
   }
 
-  const detail = [unnamed.repsPerSet ? `~${unnamed.repsPerSet} reps a set` : null, unnamed.maxWeight ? `up to ${unnamed.maxWeight} kg` : null].filter(Boolean).join(' · ')
+  const detail = [unnamed.repsPerSet ? `~${unnamed.repsPerSet} reps` : null, unnamed.maxWeight ? `≤${unnamed.maxWeight} kg` : null].filter(Boolean).join(' · ')
+
+  async function useSplit() {
+    setBusy(true)
+    try {
+      for (const p of unnamed.split) {
+        const res = await fetch('/api/lifts/labels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activityId, key: p.key, sets: p.sets }) })
+        if (!res.ok) throw new Error((await res.json()).error)
+      }
+      showToast(`Named ${unnamed.sets} sets across ${unnamed.split.length} exercises`, 'success')
+      setOpen(false)
+      router.refresh()
+    } catch (e) {
+      showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save. Try again.', 'error')
+      router.refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
   const yours = new Set(yourExercises.map((e) => e.key))
 
   return (
@@ -61,7 +79,7 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
       {unnamed.sets > 0 ? (
         !open ? (
           <button type="button" className="name-sets-open" onClick={() => setOpen(true)}>
-            <span><span className="mono">{unnamed.sets}</span> unnamed set{unnamed.sets === 1 ? '' : 's'}{detail ? <span className="muted-inline"> · {detail}</span> : null}</span>
+            <span><span className="mono">{unnamed.sets}</span> unnamed{detail ? <span className="muted-inline"> · {detail}</span> : null}</span>
             <span className="text-link">Name them</span>
           </button>
         ) : (
@@ -74,6 +92,17 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
                     Yes, all {unnamed.sets}
                   </button>
                   <button type="button" className="chip" disabled={busy} onClick={() => setPick('')}>Something else</button>
+                </div>
+              </div>
+            ) : unnamed.split.length && pick == null ? (
+              <div className="guess">
+                <p>Split across your usual exercises?</p>
+                <div className="split-list">
+                  {unnamed.split.map((p) => <span key={p.key}><span className="mono">{p.sets}</span> {p.name}</span>)}
+                </div>
+                <div className="chip-row">
+                  <button type="button" className="chip active" disabled={busy} onClick={useSplit}>{busy ? 'Saving…' : 'Use this'}</button>
+                  <button type="button" className="chip" disabled={busy} onClick={() => setPick('')}>Pick myself</button>
                 </div>
               </div>
             ) : (

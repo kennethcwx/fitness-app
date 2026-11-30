@@ -10,15 +10,18 @@ export type MuscleStatus = {
   exercises: string[] // named exercises that hit this muscle in the last 7 days, most sets first
 }
 
-export type SessionExercise = { name: string; sets: number; reps: number; weight: number | null; heavier: boolean; labelled: boolean }
+export type SessionExercise = { name: string; sets: number; reps: number; weight: number | null; gain: number | null; labelled: boolean }
 export type Unnamed = {
   sets: number; repsPerSet: number | null; maxWeight: number | null
   labels: { key: string; name: string; sets: number }[]
   guess: { key: string; name: string; why: string } | null
+  split: { key: string; name: string; sets: number }[] // suggested spread over your usual exercises
 }
 export type RecentSession = {
   id: string; start: string; exercises: SessionExercise[]; muscles: MuscleGroup[]; totalSets: number; unnamedSets: number
   unnamed: Unnamed | null
+  type: string | null // e.g. "Push + legs"
+  durationS: number | null; kcal: number | null; volumeKg: number | null
 }
 export type ExercisePick = { key: string; name: string }
 
@@ -36,7 +39,9 @@ type LiftRow = {
   weight_kg: number | null
   reps: number | null
   activity_id: string
-  activities: { start_time: string; name: string | null } | null
+  set_index: number
+  volume_kg: number | null
+  activities: { start_time: string; name: string | null; duration_s: number | null; calories: number | null } | null
   labelled?: boolean
 }
 
@@ -64,11 +69,11 @@ function applyLabels(rows: LiftRow[], labels: LiftLabels): LiftRow[] {
   return out
 }
 
-export async function getMuscleData(db: SupabaseClient) {
+export async function getMuscleData(db: SupabaseClient, sessionLimit = 4) {
   const since = new Date(Date.now() - 21 * 86_400_000).toISOString()
   const [{ data }, { data: labelRow }] = await Promise.all([
     db.from('lift_sets')
-      .select('muscle_groups,sets,category,exercise,weight_kg,reps,activity_id,activities!inner(start_time,name)')
+      .select('muscle_groups,sets,category,exercise,weight_kg,reps,set_index,volume_kg,activity_id,activities!inner(start_time,name,duration_s,calories)')
       .gte('activities.start_time', since),
     db.from('settings').select('value').eq('key', 'lift_labels').maybeSingle(),
   ])
@@ -130,17 +135,21 @@ export async function getMuscleData(db: SupabaseClient) {
   }
   // Newest first; "heavier" compares with the most recent earlier session that had the same exercise.
   const ordered = [...sessions.entries()].sort((a, b) => b[1].start.localeCompare(a[1].start))
-  const recentSessions: RecentSession[] = ordered.slice(0, 4).map(([id, s]) => {
-    const namedItems = s.items.filter((i) => !isUnknown(i) && i.exercise)
-    const exercises = namedItems.sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 5).map((i) => {
-      const prev = ordered.find(([, o]) => o.start < s.start && o.items.some((x) => x.exercise === i.exercise && x.weight_kg != null))
-      const prevW = prev ? Math.max(...prev[1].items.filter((x) => x.exercise === i.exercise).map((x) => x.weight_kg ?? 0)) : null
+  const recentSessions: RecentSession[] = ordered.slice(0, sessionLimit).map(([id, s]) => {
+    // In the order Garmin recorded them, which is the order you did them.
+    const namedItems = s.items.filter((i) => !isUnknown(i) && i.exercise).sort((a, b) => a.set_index - b.set_index)
+    const exercises = namedItems.map((i) => {
+      // Gain only when it beats your best for that exercise in every earlier session in the window.
+      const earlier = ordered.filter(([, o]) => o.start < s.start).flatMap(([, o]) => o.items)
+        .filter((x) => x.exercise === i.exercise && x.weight_kg != null).map((x) => Number(x.weight_kg))
+      const best = earlier.length ? Math.max(...earlier) : null
+      const w = i.weight_kg != null ? Number(i.weight_kg) : null
       return {
         name: i.exercise!,
         sets: i.sets ?? 1,
         reps: i.sets ? Math.round((i.reps ?? 0) / i.sets) : (i.reps ?? 0),
-        weight: i.weight_kg,
-        heavier: prevW != null && i.weight_kg != null && i.weight_kg > prevW,
+        weight: w,
+        gain: best != null && w != null && w > best ? Math.round((w - best) * 10) / 10 : null,
         labelled: !!i.labelled,
       }
     })
@@ -167,19 +176,32 @@ export async function getMuscleData(db: SupabaseClient) {
         const best = ranked[0]
         if (best && best.score < 0.3) guess = { key: best.h.opt.key, name: best.h.opt.name, why: `you usually do it around ${Math.round(best.h.w)} kg` }
       }
+      // For a big unnamed block, spread it over your usual exercises not already named in this session.
+      const namedHere = new Set(s.items.filter((i) => !isUnknown(i)).map((i) => i.exercise))
+      const pool = history.filter((h) => !namedHere.has(h.opt.name) && (!maxWeight || h.w <= maxWeight * 1.15)).slice(0, 3)
+      const split = sets >= 6 && pool.length >= 2
+        ? pool.map((h, k) => ({ key: h.opt.key, name: h.opt.name, sets: Math.floor(sets / pool.length) + (k < sets % pool.length ? 1 : 0) }))
+        : []
       unnamed = {
-        sets, repsPerSet, maxWeight, guess,
+        sets, repsPerSet, maxWeight, guess, split,
         labels: (labels[id] ?? []).map((l) => ({ key: l.key, name: exerciseByKey(l.key)?.name ?? l.key, sets: l.sets })),
       }
     }
+    const act = s.items[0]?.activities
+    const splitsHit = SPLITS.filter((sp) => sp.groups.some((g) => muscles.includes(g))).map((sp) => sp.name.toLowerCase())
+    const volume = garminRows.filter((r) => r.activity_id === id).reduce((a, r) => a + Number(r.volume_kg ?? 0), 0)
     return {
       id, start: s.start, exercises, muscles, unnamed,
       totalSets: s.items.reduce((a, i) => a + (i.sets ?? 1), 0),
       unnamedSets: rest.reduce((a, i) => a + (i.sets ?? 1), 0),
+      type: splitsHit.length ? splitsHit.join(' + ').replace(/^\w/, (c) => c.toUpperCase()) : null,
+      durationS: act?.duration_s != null ? Number(act.duration_s) : null,
+      kcal: act?.calories != null ? Math.round(Number(act.calories)) : null,
+      volumeKg: volume > 0 ? Math.round(volume) : null,
     }
   })
 
-  return { statuses, suggestion, unknownSets, totalSets, recentSessions, yourExercises }
+  return { statuses, suggestion, unknownSets, totalSets, recentSessions, yourExercises, sessionCount: ordered.length }
 }
 
 // ---------- Running ----------
