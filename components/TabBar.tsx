@@ -9,10 +9,10 @@ import { Camera, ChartLine, Dumbbell, Gauge, UtensilsCrossed, type LucideIcon } 
 // The tapped tab lights up straight away, before the next screen's data arrives.
 type Tab = { href: string; label: string; Icon: LucideIcon; match: (p: string) => boolean }
 const TABS: Tab[] = [
-  { href: '/', label: 'Today', Icon: Gauge, match: (p) => p === '/' || p.startsWith('/body') },
+  { href: '/', label: 'Today', Icon: Gauge, match: (p) => p === '/' },
   { href: '/train', label: 'Train', Icon: Dumbbell, match: (p) => p.startsWith('/train') },
   { href: '/diet', label: 'Diet', Icon: UtensilsCrossed, match: (p) => p.startsWith('/diet') || p.startsWith('/targets') },
-  { href: '/trends', label: 'Trends', Icon: ChartLine, match: (p) => p.startsWith('/trends') },
+  { href: '/trends', label: 'Trends', Icon: ChartLine, match: (p) => p.startsWith('/trends') || p.startsWith('/body') },
 ]
 
 export function TabBar() {
