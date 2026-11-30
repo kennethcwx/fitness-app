@@ -16,6 +16,7 @@ function ago(hours: number | null): string {
   return d === 1 ? 'yesterday' : `${d} days ago`
 }
 
+const ORDER = { fresh: 0, recovering: 1, recent: 2 } as const
 const title = (g: string) => g[0].toUpperCase() + g.slice(1)
 
 export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
@@ -47,6 +48,8 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
           onSelect={pick}
           selected={selected}
           animate={animate}
+          captions
+          height={250}
         />
       </div>
       <div className="legend" aria-hidden="true">
@@ -69,15 +72,18 @@ export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
         </div>
       ) : null}
 
-      <div className="muscle-chips">
-        {statuses.map((m) => (
-          <button key={m.group} type="button" className={`muscle-chip ${m.status}`} aria-pressed={selected === m.group} onClick={() => pick(m.group)}>
-            <i className={`dot ${m.status}`} />
-            <span>{title(m.group)}</span>
-            <span className="mono">{m.sets7d}</span>
-          </button>
+      <ul className="muscle-list">
+        {[...statuses].sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.sets7d - a.sets7d).map((m) => (
+          <li key={m.group}>
+            <button type="button" aria-pressed={selected === m.group} onClick={() => pick(m.group)}>
+              <i className={`dot ${m.status}`} />
+              <span className="muscle-list-name">{title(m.group)}</span>
+              <span className="mono muscle-list-sets">{m.sets7d}</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
+      <p className="sub" style={{ margin: 0 }}>Numbers are sets in the last 7 days.</p>
     </div>
   )
 }

@@ -34,7 +34,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
           <div className="label">Suggested lift</div>
           <div className="hero-call">{muscles.suggestion.name.toUpperCase()}</div>
           <p className="hero-advice">
-            {muscles.suggestion.groups.map((g) => g[0].toUpperCase() + g.slice(1)).join(', ')}: {restedFor(muscles.suggestion.minRest)}.
+            {muscles.suggestion.groups.map((g) => g[0].toUpperCase() + g.slice(1)).join(', ')}. {muscles.suggestion.minRest >= 48 ? `${restedFor(muscles.suggestion.minRest)[0].toUpperCase()}${restedFor(muscles.suggestion.minRest).slice(1)}.` : `Fewest sets this week (${muscles.suggestion.sets7d}).`}
           </p>
         </div>
         <BodyFigure
