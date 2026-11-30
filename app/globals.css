@@ -272,3 +272,127 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .tabbar .camera { flex: none; width: 52px; height: 52px; min-height: 52px; border-radius: 16px; margin: 0 4px; }
 .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 88px); gap: 12px; }
 .toast-region { bottom: calc(env(safe-area-inset-bottom) + 72px); }
+
+/* ---------- Train: body map, lift cards, run visuals ---------- */
+.body-figure { display: block; max-width: 100%; width: auto; flex: none; }
+.body-figure rect, .body-figure ellipse { stroke: var(--surface); stroke-width: 1.5; }
+.body-figure .m-frame, .m-none > * { fill: var(--line); }
+.m-fresh > *, .m-hit > * { fill: var(--accent-bar); }
+.m-recovering > * { fill: var(--alt); }
+.m-recent > * { fill: var(--muted); opacity: .75; }
+.m > * { transition: fill .25s var(--ease), opacity .25s; }
+.m-tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.m-selected > * { stroke: var(--text); stroke-width: 2.5; }
+/* Load: each muscle fills in from grey, front then back. */
+.body-figure.animate .m > * { animation: m-in .5s var(--ease) both; animation-delay: inherit; }
+@keyframes m-in { from { fill: var(--line); opacity: 1; } }
+/* After a sync: a muscle whose status changed pulses twice. */
+.m-pulse > * { animation: m-pulse 1s var(--ease) .7s 2; }
+@keyframes m-pulse { 50% { opacity: .3; } }
+
+.train-hero { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 14px 16px 18px; }
+.train-hero .hero-call { font-size: 64px; }
+.train-hero .hero-advice { font-size: 14px; }
+.train-hero .body-figure rect, .train-hero .body-figure ellipse { stroke: var(--hero-bg); }
+.train-hero .m-frame, .train-hero .m-none > * { fill: rgba(255,255,255,.1); }
+.train-hero .m-target > * { fill: #C6F432; }
+
+.body-map { display: flex; justify-content: center; padding: 4px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; flex: none; }
+.dot.fresh { background: var(--accent-bar); }
+.dot.recovering, .dot.easy { background: var(--alt); }
+.dot.recent { background: var(--muted); opacity: .75; }
+.dot.hard { background: var(--recover); }
+.dot.z3 { background: var(--muted); }
+.dot.band { background: color-mix(in srgb, var(--text) 10%, transparent); border: 1px dashed var(--muted); width: 12px; border-radius: 3px; }
+
+.muscle-detail { background: var(--bg); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; animation: rise .22s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.muscle-detail-name { font: 800 24px/1 var(--font-display); text-transform: uppercase; }
+.status-pill { font: 600 11px var(--font-body); padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.status-pill.fresh { color: var(--accent-text); }
+.status-pill.recovering { color: var(--alt); }
+.status-pill.recent { color: var(--muted); }
+.muscle-detail-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.muscle-detail-stats strong { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; }
+
+.muscle-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.muscle-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 500 13px var(--font-body); cursor: pointer; transition: transform .08s var(--ease); }
+.muscle-chip .mono { color: var(--muted); font-size: 12px; }
+.muscle-chip[aria-pressed='true'] { border-color: var(--text); background: var(--bg); }
+.muscle-chip:active { transform: scale(.97); }
+
+.notice.unnamed { display: block; }
+.unnamed summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; list-style: none; cursor: pointer; min-height: 24px; }
+.unnamed summary::-webkit-details-marker { display: none; }
+.unnamed summary .text-link { min-height: 0; white-space: nowrap; }
+.bar-head span.hint { font-family: var(--font-body); font-size: 12px; color: var(--muted); }
+.unnamed[open] summary .text-link { visibility: hidden; }
+.unnamed p { margin: 8px 0 0; color: var(--muted); }
+
+.lift-card { padding: 12px 14px; }
+.lift-head { display: flex; align-items: center; gap: 12px; }
+.lift-date { font: 800 22px/1 var(--font-display); text-transform: uppercase; }
+.lift-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.lift-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.lift-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-dots { display: inline-flex; gap: 3px; }
+.set-dots i { width: 6px; height: 6px; border-radius: 999px; background: var(--accent-bar); }
+.lift-load { font-size: 13px; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.up { color: var(--accent-text); margin-left: 4px; font-weight: 700; }
+
+.est-card { display: flex; flex-direction: column; }
+.spark { display: block; margin-top: auto; padding-top: 10px; overflow: visible; }
+.spark-line { fill: none; stroke: var(--alt); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.spark-dot { fill: var(--alt); }
+.reveal:not(.revealed) .spark-line { stroke-dashoffset: 1; }
+.reveal.revealed .spark-line { animation: draw .9s var(--ease) both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.trend-up { color: var(--accent-text); }
+.trend-down { color: var(--recover); }
+.countup.faster { animation: flash-good 1.6s var(--ease); }
+.countup.slower { animation: flash-bad 1.6s var(--ease); }
+@keyframes flash-good { 0%, 60% { color: var(--accent-text); } }
+@keyframes flash-bad { 0%, 60% { color: var(--recover); } }
+
+.week-chart { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; height: 120px; align-items: end; margin-top: 14px; }
+.week-stack { width: 100%; display: flex; flex-direction: column; border-radius: 4px 4px 0 0; overflow: hidden; transform-origin: bottom; }
+.seg { display: block; flex-basis: 0; min-height: 0; }
+.seg.easy { background: var(--alt); }
+.seg.hard { background: var(--recover); }
+.seg.other { background: var(--line); }
+.reveal:not(.revealed) .week-stack { transform: scaleY(0); }
+.reveal.revealed .week-stack { animation: grow .6s var(--ease) both; }
+@keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.vol-band { position: absolute; left: -4px; right: -4px; background: color-mix(in srgb, var(--text) 7%, transparent); border-top: 1px dashed var(--muted); border-bottom: 1px dashed var(--muted); pointer-events: none; z-index: 1; opacity: .7; }
+.week-labels { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; font-size: 10px; color: var(--muted); text-align: center; margin-top: -4px; }
+.week-labels span:last-child, .week-col.current .week-val { color: var(--text); }
+
+.easy-head { display: flex; align-items: center; gap: 12px; }
+.ring { flex: none; }
+.ring-track { fill: none; stroke: var(--line); stroke-width: 5; }
+.ring-fill { fill: none; stroke: var(--alt); stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p)); transition: stroke-dashoffset .9s var(--ease); }
+.reveal:not(.revealed) .ring-fill { stroke-dashoffset: 1; }
+.easy-count { font: 800 22px/1 var(--font-display); text-transform: uppercase; margin-top: 4px; }
+.run-list { list-style: none; margin: 0; padding: 0; }
+.run-list li { padding: 9px 0; border-top: 1px solid var(--line); }
+.run-list li:first-child { border-top: 0; padding-top: 0; }
+.run-list .bar-head { font-size: 13px; }
+.easy-tag { margin-left: 6px; font: 600 10px var(--font-body); padding: 1px 6px; border-radius: 999px; color: var(--alt); border: 1px solid currentColor; vertical-align: 1px; }
+.zone-strip { display: flex; gap: 1px; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 6px; background: var(--line); transform-origin: left; }
+.zone-strip span { display: block; min-width: 2px; flex-basis: 0; }
+.zone-strip .z12 { background: var(--alt); }
+.zone-strip .z3 { background: var(--muted); }
+.zone-strip .z45 { background: var(--recover); }
+.reveal:not(.revealed) .zone-strip { transform: scaleX(0); }
+.reveal.revealed .zone-strip { animation: grow-x .5s var(--ease) both; }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .body-figure *, .muscle-detail, .countup, .muscle-chip { animation: none !important; transition: none !important; }
+  .reveal .week-stack, .reveal .zone-strip { animation: none !important; transform: none !important; }
+  .reveal .spark-line { animation: none !important; stroke-dashoffset: 0 !important; }
+  .reveal .ring-fill { transition: none !important; stroke-dashoffset: calc(1 - var(--p)) !important; }
+}

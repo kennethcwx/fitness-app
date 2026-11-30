@@ -1,0 +1,83 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { BodyFigure } from '@/components/BodyFigure'
+import type { MuscleGroup } from '@/lib/muscles'
+import type { MuscleStatus } from '@/lib/train'
+
+const STATUS_LABEL = { fresh: 'Fresh', recovering: 'Recovering', recent: 'Trained' } as const
+const PLAYED_KEY = 'bodymap-played'
+const LAST_KEY = 'bodymap-last'
+
+function ago(hours: number | null): string {
+  if (hours == null) return 'not in 3 weeks'
+  if (hours < 24) return 'today'
+  const d = Math.floor(hours / 24)
+  return d === 1 ? 'yesterday' : `${d} days ago`
+}
+
+const title = (g: string) => g[0].toUpperCase() + g.slice(1)
+
+export function BodyMap({ statuses }: { statuses: MuscleStatus[] }) {
+  const [selected, setSelected] = useState<MuscleGroup | null>(null)
+  const [animate, setAnimate] = useState(false)
+  const [changed, setChanged] = useState<Set<MuscleGroup>>(new Set())
+
+  useEffect(() => {
+    try {
+      // Fill-in plays once per browser session; a muscle whose status changed since the last visit pulses once.
+      if (!sessionStorage.getItem(PLAYED_KEY)) { setAnimate(true); sessionStorage.setItem(PLAYED_KEY, '1') }
+      const now = Object.fromEntries(statuses.map((s) => [s.group, s.status]))
+      const prev = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as Record<string, string> | null
+      if (prev) setChanged(new Set(statuses.filter((s) => prev[s.group] && prev[s.group] !== s.status).map((s) => s.group)))
+      localStorage.setItem(LAST_KEY, JSON.stringify(now))
+    } catch { /* storage unavailable: no animation */ }
+  }, [statuses])
+
+  const byGroup = new Map(statuses.map((s) => [s.group, s]))
+  const pick = (g: MuscleGroup) => setSelected((cur) => (cur === g ? null : g))
+  const sel = selected ? byGroup.get(selected) : null
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="body-map">
+        <BodyFigure
+          label={`Muscle freshness. ${statuses.map((s) => `${s.group} ${STATUS_LABEL[s.status].toLowerCase()}`).join(', ')}.`}
+          classFor={(g) => `m-${byGroup.get(g)?.status ?? 'fresh'}${changed.has(g) ? ' m-pulse' : ''}`}
+          onSelect={pick}
+          selected={selected}
+          animate={animate}
+        />
+      </div>
+      <div className="legend" aria-hidden="true">
+        <span><i className="dot fresh" />Fresh</span>
+        <span><i className="dot recovering" />Recovering</span>
+        <span><i className="dot recent" />Trained in 48 h</span>
+      </div>
+
+      {sel ? (
+        <div className="muscle-detail" key={sel.group} aria-live="polite">
+          <div className="bar-head">
+            <span className="muscle-detail-name">{sel.group}</span>
+            <span className={`status-pill ${sel.status}`}>{STATUS_LABEL[sel.status]}</span>
+          </div>
+          <div className="muscle-detail-stats">
+            <div><span className="label">Last trained</span><strong>{title(ago(sel.hoursSince))}</strong></div>
+            <div><span className="label">Sets in 7 days</span><strong className="mono">{sel.sets7d}</strong></div>
+          </div>
+          {sel.exercises.length ? <p className="sub" style={{ marginTop: 0 }}>{sel.exercises.join(', ')}</p> : null}
+        </div>
+      ) : null}
+
+      <div className="muscle-chips">
+        {statuses.map((m) => (
+          <button key={m.group} type="button" className={`muscle-chip ${m.status}`} aria-pressed={selected === m.group} onClick={() => pick(m.group)}>
+            <i className={`dot ${m.status}`} />
+            <span>{title(m.group)}</span>
+            <span className="mono">{m.sets7d}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

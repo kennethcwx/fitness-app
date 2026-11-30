@@ -5,7 +5,15 @@ import { MUSCLE_GROUPS, type MuscleGroup } from '@/lib/muscles'
 // ---------- Muscle freshness ----------
 
 export type Freshness = 'recent' | 'recovering' | 'fresh'
-export type MuscleStatus = { group: MuscleGroup; lastTrained: string | null; hoursSince: number | null; sets7d: number; status: Freshness }
+export type MuscleStatus = {
+  group: MuscleGroup; lastTrained: string | null; hoursSince: number | null; sets7d: number; status: Freshness
+  exercises: string[] // named exercises that hit this muscle in the last 7 days, most sets first
+}
+
+export type SessionExercise = { name: string; sets: number; reps: number; weight: number | null; heavier: boolean }
+export type RecentSession = {
+  id: string; start: string; exercises: SessionExercise[]; muscles: MuscleGroup[]; totalSets: number; unnamedSets: number
+}
 
 const SPLITS: { name: string; groups: MuscleGroup[] }[] = [
   { name: 'Push', groups: ['chest', 'shoulders', 'triceps'] },
@@ -39,7 +47,13 @@ export async function getMuscleData(db: SupabaseClient) {
     const hoursSince = last ? (now - new Date(last).getTime()) / 3_600_000 : null
     const sets7d = hits.filter((r) => new Date(r.activities!.start_time).getTime() >= weekAgo).reduce((a, r) => a + (r.sets ?? 1), 0)
     const status: Freshness = hoursSince == null || hoursSince >= 72 ? 'fresh' : hoursSince >= 48 ? 'recovering' : 'recent'
-    return { group, lastTrained: last, hoursSince, sets7d, status }
+    const bySets = new Map<string, number>()
+    for (const r of hits) {
+      if (!r.exercise || new Date(r.activities!.start_time).getTime() < weekAgo) continue
+      bySets.set(r.exercise, (bySets.get(r.exercise) ?? 0) + (r.sets ?? 1))
+    }
+    const exercises = [...bySets.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n)
+    return { group, lastTrained: last, hoursSince, sets7d, status, exercises }
   })
 
   // Suggest the split whose least-rested muscle has rested longest.
@@ -63,13 +77,28 @@ export async function getMuscleData(db: SupabaseClient) {
     s.items.push(r)
     sessions.set(r.activity_id, s)
   }
-  const recentSessions = [...sessions.values()].sort((a, b) => b.start.localeCompare(a.start)).slice(0, 4).map((s) => ({
-    start: s.start,
-    exercises: s.items.filter((i) => i.category !== 'UNKNOWN')
-      .sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 4)
-      .map((i) => `${i.exercise} ${i.sets ?? 1}×${i.sets ? Math.round((i.reps ?? 0) / i.sets) : i.reps}${i.weight_kg ? ` @ ${i.weight_kg} kg` : ''}`),
-    totalSets: s.items.reduce((a, i) => a + (i.sets ?? 1), 0),
-  }))
+  // Newest first; "heavier" compares with the most recent earlier session that had the same exercise.
+  const ordered = [...sessions.entries()].sort((a, b) => b[1].start.localeCompare(a[1].start))
+  const recentSessions: RecentSession[] = ordered.slice(0, 4).map(([id, s]) => {
+    const named = s.items.filter((i) => i.category !== 'UNKNOWN' && i.exercise)
+    const exercises = named.sort((a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0)).slice(0, 5).map((i) => {
+      const prev = ordered.find(([, o]) => o.start < s.start && o.items.some((x) => x.exercise === i.exercise && x.weight_kg != null))
+      const prevW = prev ? Math.max(...prev[1].items.filter((x) => x.exercise === i.exercise).map((x) => x.weight_kg ?? 0)) : null
+      return {
+        name: i.exercise!,
+        sets: i.sets ?? 1,
+        reps: i.sets ? Math.round((i.reps ?? 0) / i.sets) : (i.reps ?? 0),
+        weight: i.weight_kg,
+        heavier: prevW != null && i.weight_kg != null && i.weight_kg > prevW,
+      }
+    })
+    return {
+      id, start: s.start, exercises,
+      muscles: [...new Set(s.items.flatMap((i) => i.muscle_groups ?? []))] as MuscleGroup[],
+      totalSets: s.items.reduce((a, i) => a + (i.sets ?? 1), 0),
+      unnamedSets: s.items.filter((i) => !i.muscle_groups?.length).reduce((a, i) => a + (i.sets ?? 1), 0),
+    }
+  })
 
   return { statuses, suggestion, unknownSets, totalSets, recentSessions }
 }
@@ -84,6 +113,16 @@ type RunRow = {
 export type RunSummary = {
   id: string; date: string; name: string | null; km: number; paceSPerKm: number | null; avgHr: number | null
   easyShare: number | null; isEasy: boolean; metresPerBeat: number | null
+  zones: number[] // seconds in HR zones 1–5
+  est5k: number | null // 5K equivalent of this run's best split
+}
+
+function est5kFor(raw: Record<string, unknown>): number | null {
+  for (const [key, d] of [['fastestSplit_5000', 5000], ['fastestSplit_1609', 1609], ['fastestSplit_1000', 1000]] as const) {
+    const t = Number(raw[key])
+    if (t > 0) return Math.round(d === 5000 ? t : riegel(t, d, 5000))
+  }
+  return null
 }
 
 // Riegel: T2 = T1 × (D2 / D1)^1.06
@@ -112,16 +151,29 @@ export async function getRunData(db: SupabaseClient) {
       paceSPerKm: r.avg_pace_s_per_km, avgHr: r.avg_hr,
       easyShare, isEasy: easyShare != null && easyShare >= 0.6,
       metresPerBeat: speedMPerMin && r.avg_hr ? Math.round((speedMPerMin / r.avg_hr) * 100) / 100 : null,
+      zones, est5k: est5kFor(raw),
     }
   })
 
-  // Weekly volume, oldest first.
+  // Weekly volume, oldest first, split by effort (zones 1–2 easy, 3–5 hard).
   const weeks = Array.from({ length: 10 }, (_, i) => addDays(firstWeek, i * 7))
-  const weekly = weeks.map((w) => ({
-    weekStart: w,
-    km: Math.round(summaries.filter((s) => s.date >= w && s.date < addDays(w, 7)).reduce((a, s) => a + s.km, 0) * 10) / 10,
-    runs: summaries.filter((s) => s.date >= w && s.date < addDays(w, 7)).length,
-  }))
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  const weekly = weeks.map((w) => {
+    const inWeek = summaries.filter((s) => s.date >= w && s.date < addDays(w, 7))
+    const ests = inWeek.map((s) => s.est5k).filter((n): n is number => n != null)
+    return {
+      weekStart: w,
+      km: r1(inWeek.reduce((a, s) => a + s.km, 0)),
+      easyKm: r1(inWeek.reduce((a, s) => a + (s.easyShare != null ? s.km * s.easyShare : 0), 0)),
+      hardKm: r1(inWeek.reduce((a, s) => a + (s.easyShare != null ? s.km * (1 - s.easyShare) : 0), 0)),
+      runs: inWeek.length,
+      best5k: ests.length ? Math.min(...ests) : null,
+    }
+  })
+  // A sensible range for this week: within 10% of the last four full weeks.
+  const last4 = weekly.slice(-5, -1)
+  const avg4 = last4.reduce((a, w) => a + w.km, 0) / last4.length
+  const volumeBand = avg4 > 0 ? { low: r1(avg4 * 0.9), high: r1(avg4 * 1.1) } : null
   const lastFull = weekly[weekly.length - 2]
   const prior = weekly.slice(-5, -2)
   const priorAvg = prior.reduce((a, w) => a + w.km, 0) / (prior.length || 1)
@@ -152,7 +204,8 @@ export async function getRunData(db: SupabaseClient) {
   const recent4w = summaries.filter((s) => s.date >= addDays(today, -28))
 
   return {
-    summaries: summaries.slice(0, 8), weekly, volumeJump, estimates, vo2Latest,
+    summaries: summaries.slice(0, 8), weekly, volumeBand, volumeJump, estimates, vo2Latest,
+    vo2Series: (vo2 ?? []).slice(0, 30).reverse().map((v) => Number(v.vo2max)),
     vo2Change: vo2Latest && vo2Then ? Math.round((vo2Latest.value - Number(vo2Then.vo2max)) * 10) / 10 : null,
     easyRunCount4w: recent4w.filter((s) => s.isEasy).length, runCount4w: recent4w.length,
     easyPaceTrend: easyRuns.slice(0, 6).reverse(),
