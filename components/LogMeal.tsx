@@ -55,7 +55,7 @@ function stageText(seconds: number, hasPhoto: boolean): string {
   return 'Still working. Plates with several items take longer'
 }
 
-export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
+export function LogMeal({ savedMeals, date }: { savedMeals: SavedMeal[]; date?: string }) {
   const router = useRouter()
   const fileInput = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -71,7 +71,7 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
   const [title, setTitle] = useState('')
   const [items, setItems] = useState<MealItem[]>([])
   const [meta, setMeta] = useState<{ provider: string; raw: string; photoPath: string | null; confidence: string; notes: string | null } | null>(null)
-  const [eatenAt, setEatenAt] = useState(nowLocalInput())
+  const [eatenAt, setEatenAt] = useState(date ? `${date}T12:00` : nowLocalInput())
   const [saveFrequent, setSaveFrequent] = useState(false)
 
   // Warm up the Diet screen so the jump after saving is instant.
@@ -155,7 +155,7 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(body.error ?? 'The meal wasn’t saved. Try again.'); setStep('review'); return }
       flashToast(`Saved ${body.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
-      router.push('/diet')
+      router.push(date ? `/diet?date=${date}` : '/diet')
       router.refresh()
     } catch {
       setError('No connection to the app. Your meal is still here, so try Save again.')
@@ -169,12 +169,12 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
     try {
       const res = await fetch('/api/meals', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ savedMealId: m.id, eatenAt: new Date().toISOString() }),
+        body: JSON.stringify({ savedMealId: m.id, eatenAt: new Date(date ? `${date}T12:00` : Date.now()).toISOString() }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
       flashToast(`Logged ${m.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
-      router.push('/diet')
+      router.push(date ? `/diet?date=${date}` : '/diet')
       router.refresh()
     } catch {
       setError('No connection to the app. Try again.')

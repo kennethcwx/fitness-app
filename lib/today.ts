@@ -144,9 +144,6 @@ export async function getDayTargets(
       .gte('start_time', dayStartIso(date)).lt('start_time', dayStartIso(addDays(date, 1))),
     supabase.from('day_overrides').select('day_type').eq('date', date).maybeSingle(),
     supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g'),
-    // Fallback for "last synced" before the first sync that records it.
-    supabase.from('daily_health').select('updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-    getMuscleData(supabase).catch(() => null),
   ])
   const types = (acts.data ?? []).map((a) => a.activity_type as string)
   const ran = types.some(isRun)

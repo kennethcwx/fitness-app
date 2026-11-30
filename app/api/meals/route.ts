@@ -18,6 +18,7 @@ type SaveBody = {
   items?: MealItem[]
   saveAsFrequent?: boolean
   savedMealId?: string
+  copyMealId?: string
 }
 
 // What's eaten and what's left for the day the meal belongs to, so the app
@@ -47,6 +48,24 @@ export async function POST(request: Request) {
   const supabase = await createClient()
   const body = (await request.json()) as SaveBody
   const eatenAt = body.eatenAt ? new Date(body.eatenAt).toISOString() : new Date().toISOString()
+
+  if (body.copyMealId) {
+    const { data: src, error } = await supabase.from('meals')
+      .select('description,kcal,protein_g,carbs_g,fat_g,meal_items(name,grams,kcal,protein_g,carbs_g,fat_g)')
+      .eq('id', body.copyMealId).single()
+    if (error || !src) return NextResponse.json({ error: 'Meal not found' }, { status: 404 })
+    const { data: meal, error: insertError } = await supabase.from('meals').insert({
+      eaten_at: eatenAt, description: src.description, provider: 'copy',
+      kcal: src.kcal, protein_g: src.protein_g, carbs_g: src.carbs_g, fat_g: src.fat_g,
+    }).select('id').single()
+    if (insertError) return NextResponse.json({ error: insertError.message }, { status: 500 })
+    const items = (src.meal_items ?? []) as Omit<MealItem, never>[]
+    if (items.length) await supabase.from('meal_items').insert(items.map((i) => ({ ...i, meal_id: meal.id })))
+    return NextResponse.json({
+      ok: true, id: meal.id, name: src.description || 'Meal', kcal: Math.round(Number(src.kcal)), protein: Math.round(Number(src.protein_g)),
+      day: await daySummary(supabase, eatenAt),
+    })
+  }
 
   if (body.savedMealId) {
     const { data: saved, error } = await supabase.from('saved_meals').select('*').eq('id', body.savedMealId).single()
