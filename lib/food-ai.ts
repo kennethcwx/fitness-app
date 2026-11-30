@@ -59,11 +59,24 @@ async function viaGemini(input: EstimateInput): Promise<string> {
   if (input.text) parts.push({ text: `Description: ${input.text}` })
   if (input.imageBase64) parts.push({ inline_data: { mime_type: input.mimeType ?? 'image/jpeg', data: input.imageBase64 } })
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
-    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } }),
-  })
+  // Thinking defaults to medium on Gemini 3.5 Flash, which is slow and not
+  // needed to read a plate. Ask for minimal; if a model rejects that level,
+  // retry once with the model's default.
+  const thinkingLevel = process.env.GEMINI_THINKING_LEVEL || 'minimal'
+  const call = (withThinking: boolean) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          ...(withThinking ? { thinkingConfig: { thinkingLevel } } : {}),
+        },
+      }),
+    })
+  let res = await call(true)
+  if (res.status === 400) res = await call(false)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(`Gemini error ${res.status}: ${JSON.stringify(body).slice(0, 300)}`)
   const text = body?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''

@@ -7,7 +7,7 @@ type SavedMeal = { id: string; name: string; kcal: number; protein_g: number }
 type Step = 'input' | 'estimating' | 'review' | 'saving'
 
 // Shrinks the photo before upload: faster on mobile data, cheaper for the AI.
-async function resize(file: File, max = 1280): Promise<Blob> {
+async function resize(file: File, max = 1024): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -21,7 +21,7 @@ async function resize(file: File, max = 1280): Promise<Blob> {
     canvas.width = Math.round(img.width * scale)
     canvas.height = Math.round(img.height * scale)
     canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), 'image/jpeg', 0.8))
+    return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), 'image/jpeg', 0.75))
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -44,6 +44,7 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
   const [preview, setPreview] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [elapsed, setElapsed] = useState(0)
 
   const [title, setTitle] = useState('')
   const [items, setItems] = useState<MealItem[]>([])
@@ -63,10 +64,13 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
     setError(null)
     if (!photo && !text.trim()) { setError('Add a photo or describe what you ate.'); return }
     setStep('estimating')
+    setElapsed(0)
+    const started = Date.now()
+    const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000)
     const form = new FormData()
     if (photo) form.append('photo', photo, 'meal.jpg')
     form.append('text', text)
-    const res = await fetch('/api/meals/estimate', { method: 'POST', body: form })
+    const res = await fetch('/api/meals/estimate', { method: 'POST', body: form }).finally(() => clearInterval(timer))
     const body = await res.json().catch(() => ({ error: 'Something went wrong.' }))
     if (!res.ok) { setError(body.error); setStep('input'); return }
     const est = body.estimate as MealEstimate
@@ -216,7 +220,7 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
       </label>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <button className="btn btn-primary" onClick={estimate} disabled={step === 'estimating'}>
-        {step === 'estimating' ? 'Estimating…' : 'Estimate'}
+        {step === 'estimating' ? `Estimating… ${elapsed}s` : 'Estimate'}
       </button>
 
       {savedMeals.length ? (

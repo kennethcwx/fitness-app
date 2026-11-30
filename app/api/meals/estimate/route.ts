@@ -21,6 +21,7 @@ export async function POST(request: Request) {
   let imageBase64: string | undefined
   let mimeType: string | undefined
   let photoPath: string | null = null
+  let upload: Promise<void> = Promise.resolve()
 
   if (photo instanceof File && photo.size > 0) {
     if (photo.size > 4_000_000) return NextResponse.json({ error: 'Photo is too large.' }, { status: 413 })
@@ -28,14 +29,15 @@ export async function POST(request: Request) {
     imageBase64 = bytes.toString('base64')
     mimeType = photo.type || 'image/jpeg'
 
-    const supabase = await createClient()
     photoPath = `${localDate().slice(0, 7)}/${randomUUID()}.jpg`
-    const { error } = await supabase.storage.from('meal-photos').upload(photoPath, bytes, { contentType: mimeType })
-    if (error) photoPath = null // the estimate still works without a stored photo
+    const supabase = await createClient()
+    upload = supabase.storage.from('meal-photos').upload(photoPath, bytes, { contentType: mimeType })
+      .then(({ error }) => { if (error) photoPath = null }) // the estimate still works without a stored photo
   }
 
   try {
-    const result = await estimateMeal({ imageBase64, mimeType, text: text || undefined })
+    // Store the photo while the AI works, rather than one after the other.
+    const [result] = await Promise.all([estimateMeal({ imageBase64, mimeType, text: text || undefined }), upload])
     return NextResponse.json({ ...result, photoPath, text })
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 502 })
