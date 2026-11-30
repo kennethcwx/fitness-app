@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Fitness',
   description: 'Training, recovery and food in one place',
   appleWebApp: { capable: true, title: 'Fitness', statusBarStyle: 'black-translucent' },
-  icons: { apple: '/icons/icon-180.png' },
+  icons: { icon: '/icons/icon-32.png', apple: '/icons/icon-180.png' },
 }
 
 export const viewport: Viewport = {
