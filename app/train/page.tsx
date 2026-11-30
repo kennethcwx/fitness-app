@@ -1,4 +1,3 @@
-import { TabBar } from '@/components/TabBar'
 import { createClient } from '@/lib/supabase/server'
 import { formatPace, formatTime, getMuscleData, getRunData } from '@/lib/train'
 
@@ -132,7 +131,6 @@ export default async function TrainPage() {
           </div>
         </section>
       </main>
-      <TabBar current="train" />
     </>
   )
 }

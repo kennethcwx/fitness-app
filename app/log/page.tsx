@@ -1,4 +1,3 @@
-import { TabBar } from '@/components/TabBar'
 import { LogMeal } from '@/components/LogMeal'
 import { createClient } from '@/lib/supabase/server'
 
@@ -16,7 +15,6 @@ export default async function LogPage() {
         <header className="header"><h1 className="display">Log meal</h1></header>
         <LogMeal savedMeals={data ?? []} />
       </main>
-      <TabBar current="diet" />
     </>
   )
 }

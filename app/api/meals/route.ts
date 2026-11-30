@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { isOwnerSession } from '@/lib/auth'
 import type { MealItem } from '@/lib/food-ai'
+import { getDayTargets } from '@/lib/today'
+import { addDays, dayStartIso, localDate } from '@/lib/dates'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +18,24 @@ type SaveBody = {
   items?: MealItem[]
   saveAsFrequent?: boolean
   savedMealId?: string
+}
+
+// What's eaten and what's left for the day the meal belongs to, so the app
+// can say "96 g protein left today" right after saving.
+async function daySummary(supabase: Awaited<ReturnType<typeof createClient>>, eatenAtIso: string) {
+  const date = localDate(new Date(eatenAtIso))
+  const [{ data: meals }, { dayType, targets }] = await Promise.all([
+    supabase.from('meals').select('kcal,protein_g').gte('eaten_at', dayStartIso(date)).lt('eaten_at', dayStartIso(addDays(date, 1))),
+    getDayTargets(supabase, date),
+  ])
+  const kcal = (meals ?? []).reduce((a, m) => a + Number(m.kcal), 0)
+  const protein = (meals ?? []).reduce((a, m) => a + Number(m.protein_g), 0)
+  return {
+    date, isToday: date === localDate(), dayType,
+    kcal: Math.round(kcal), protein: Math.round(protein),
+    kcalLeft: targets.kcal != null ? Math.round(targets.kcal - kcal) : null,
+    proteinLeft: targets.protein_g != null ? Math.round(targets.protein_g - protein) : null,
+  }
 }
 
 const sum = (items: MealItem[], key: keyof Omit<MealItem, 'name' | 'grams'>) =>
@@ -42,7 +62,10 @@ export async function POST(request: Request) {
     })
     await supabase.from('saved_meals')
       .update({ use_count: saved.use_count + 1, last_used_at: new Date().toISOString() }).eq('id', saved.id)
-    return NextResponse.json({ ok: true, id: meal.id })
+    return NextResponse.json({
+      ok: true, id: meal.id, name: saved.name, kcal: Math.round(saved.kcal), protein: Math.round(saved.protein_g),
+      day: await daySummary(supabase, eatenAt),
+    })
   }
 
   const items = (body.items ?? []).filter((i) => i.name?.trim())
@@ -74,7 +97,10 @@ export async function POST(request: Request) {
   if (body.saveAsFrequent && body.title) {
     await supabase.from('saved_meals').upsert({ name: body.title.trim(), ...totals }, { onConflict: 'name' })
   }
-  return NextResponse.json({ ok: true, id: meal.id })
+  return NextResponse.json({
+    ok: true, id: meal.id, name: body.title || 'Meal', kcal: Math.round(totals.kcal), protein: Math.round(totals.protein_g),
+    day: await daySummary(supabase, eatenAt),
+  })
 }
 
 export async function DELETE(request: Request) {

@@ -12,6 +12,8 @@ export function bearerMatches(request: Request, secret: string): boolean {
 // True when the request comes from the signed-in owner.
 export async function isOwnerSession(): Promise<boolean> {
   const supabase = await createClient()
-  const { data } = await supabase.auth.getUser()
-  return (data.user?.email ?? '').toLowerCase() === env.allowedEmail()
+  // Local token verification; avoids a round trip to the Auth server.
+  const { data } = await supabase.auth.getClaims()
+  const email = typeof data?.claims?.email === 'string' ? data.claims.email : ''
+  return email.toLowerCase() === env.allowedEmail()
 }

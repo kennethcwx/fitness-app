@@ -46,55 +46,68 @@ export async function GET(request: Request) {
       const end = addDays(start, 27)
       windows.push([start, end < to ? end : to])
     }
-    for (const [name, endpoint, mapper] of healthCalls) {
-      let rowCount = 0
-      let status = 200
-      for (const [wFrom, wTo] of windows) {
-        const { path, params } = endpoint(wFrom, wTo)
-        const res = await garminGet(admin, name, path, params)
-        if (res.status !== 200) status = res.status
-        const rows = res.status === 200 ? mapper(res.data) : []
-        merge(rows)
-        rowCount += rows.length
-      }
-      summary[name] = { status, rows: rowCount }
-    }
 
-    // One upsert per day: rows carry different columns, and a bulk upsert
-    // would write nulls over fields a day's row doesn't include.
-    for (const [date, row] of health) {
-      const { error } = await admin.from('daily_health').upsert({ ...row, date, updated_at: new Date().toISOString() }, { onConflict: 'date' })
-      if (error) throw new Error('daily_health: ' + error.message)
-    }
-
+    // All Garmin requests run at once instead of one after another.
     const acts = ENDPOINTS.activities(from, to)
-    const actRes = await garminGet(admin, 'activities', acts.path, acts.params)
-    const { activities, liftSets } = actRes.status === 200 ? mapActivities(actRes.data) : { activities: [], liftSets: [] }
-    if (activities.length) {
-      const { error } = await admin.from('activities').upsert(activities, { onConflict: 'id' })
-      if (error) throw new Error('activities: ' + error.message)
+    const w = ENDPOINTS.weight(from, to)
+    const [healthResults, actRes, wRes] = await Promise.all([
+      Promise.all(healthCalls.flatMap(([name, endpoint, mapper]) =>
+        windows.map(async ([wFrom, wTo]) => {
+          const { path, params } = endpoint(wFrom, wTo)
+          const res = await garminGet(admin, name, path, params)
+          return { name, status: res.status, rows: res.status === 200 ? mapper(res.data) : [] }
+        }))),
+      garminGet(admin, 'activities', acts.path, acts.params),
+      garminGet(admin, 'weight', w.path, w.params),
+    ])
+
+    for (const r of healthResults) {
+      merge(r.rows)
+      const prev = summary[r.name] ?? { status: 200, rows: 0 }
+      summary[r.name] = { status: r.status !== 200 ? r.status : prev.status, rows: prev.rows + r.rows.length }
     }
+
+    // Days are grouped by which fields they carry, then each group is saved
+    // in one request. Mixing shapes in one bulk upsert would write nulls over
+    // fields a day's row doesn't include.
+    const now = new Date().toISOString()
+    const groups = new Map<string, Record<string, unknown>[]>()
+    for (const [date, row] of health) {
+      const full = { ...row, date, updated_at: now }
+      const key = Object.keys(full).sort().join(',')
+      groups.set(key, [...(groups.get(key) ?? []), full])
+    }
+
+    const { activities, liftSets } = actRes.status === 200 ? mapActivities(actRes.data) : { activities: [], liftSets: [] }
+    const weights = wRes.status === 200 ? mapWeights(wRes.data) : []
+
+    const writes = await Promise.all([
+      ...[...groups.values()].map((rows) => admin.from('daily_health').upsert(rows, { onConflict: 'date' }).then((r) => ['daily_health', r.error] as const)),
+      activities.length
+        ? admin.from('activities').upsert(activities, { onConflict: 'id' }).then((r) => ['activities', r.error] as const)
+        : Promise.resolve(['activities', null] as const),
+      weights.length
+        ? admin.from('body_measurements').upsert(weights, { onConflict: 'source,measured_at', ignoreDuplicates: true }).then((r) => ['body_measurements', r.error] as const)
+        : Promise.resolve(['body_measurements', null] as const),
+    ])
+    for (const [table, error] of writes) if (error) throw new Error(`${table}: ${error.message}`)
+
+    // Lift sets reference activities, so they're saved after them.
     if (liftSets.length) {
       const { error } = await admin.from('lift_sets').upsert(liftSets, { onConflict: 'activity_id,set_index' })
       if (error) throw new Error('lift_sets: ' + error.message)
     }
     summary.activities = { status: actRes.status, rows: activities.length }
     summary.liftSets = { status: actRes.status, rows: liftSets.length }
-
-    const w = ENDPOINTS.weight(from, to)
-    const wRes = await garminGet(admin, 'weight', w.path, w.params)
-    const weights = wRes.status === 200 ? mapWeights(wRes.data) : []
-    if (weights.length) {
-      const { error } = await admin.from('body_measurements')
-        .upsert(weights, { onConflict: 'source,measured_at', ignoreDuplicates: true })
-      if (error) throw new Error('body_measurements: ' + error.message)
-    }
     summary.weight = { status: wRes.status, rows: weights.length }
 
     const t = await refreshSuggestedTargets(admin)
     summary.targets = { status: 200, rows: t.updated.length }
 
-    await admin.rpc('keep_alive')
+    await admin.from('settings').upsert({
+      key: 'last_sync',
+      value: { at: new Date().toISOString(), days, activities: activities.length, healthDays: health.size },
+    }, { onConflict: 'key' })
     return NextResponse.json({ ok: true, from, to, healthDays: health.size, summary })
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message, summary }, { status: 502 })

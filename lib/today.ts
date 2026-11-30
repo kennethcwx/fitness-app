@@ -32,6 +32,8 @@ export type TodayData = {
   weightBand: [number, number]
   eaten: { kcal: number; protein_g: number; carbs_g: number; fat_g: number }
   targets: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
+  lastSyncAt: string | null
+  lastWeighInAt: string | null
 }
 
 function mean(xs: number[]): number | null {
@@ -44,7 +46,7 @@ export async function getToday(): Promise<TodayData> {
   const todayStart = dayStartIso(date)
   const tomorrowStart = dayStartIso(addDays(date, 1))
 
-  const [health, acts, lift, weekRuns, body, meals, override, settings] = await Promise.all([
+  const [health, acts, lift, weekRuns, body, meals, override, settings, targetRows] = await Promise.all([
     supabase.from('daily_health').select('date,sleep_seconds,sleep_score,hrv_overnight_ms,hrv_baseline_low,hrv_baseline_high,resting_hr')
       .lte('date', date).order('date', { ascending: false }).limit(8),
     supabase.from('activities').select('id,start_time,activity_type,name,distance_m,duration_s,avg_pace_s_per_km')
@@ -60,7 +62,10 @@ export async function getToday(): Promise<TodayData> {
     supabase.from('meals').select('kcal,protein_g,carbs_g,fat_g')
       .gte('eaten_at', todayStart).lt('eaten_at', tomorrowStart),
     supabase.from('day_overrides').select('day_type').eq('date', date).maybeSingle(),
-    supabase.from('settings').select('key,value').in('key', ['runs_per_week_target', 'weight_band_kg']),
+    supabase.from('settings').select('key,value').in('key', ['runs_per_week_target', 'weight_band_kg', 'last_sync']),
+    // All four day types in one go, so the right one is picked without a
+    // second round trip once the day type is known.
+    supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g'),
   ])
 
   const todayActivities = (acts.data ?? []) as ActivityRow[]
@@ -77,12 +82,13 @@ export async function getToday(): Promise<TodayData> {
     dayTypeSource = 'activity'
   }
 
-  let targetRow = await supabase.from('targets').select('kcal,protein_g,carbs_g,fat_g').eq('day_type', dayType).maybeSingle()
-  if (targetRow.data && targetRow.data.kcal == null) {
+  let targetList = targetRows.data ?? []
+  if (!targetList.some((r) => r.kcal != null)) {
     // Targets not calculated yet: work them out once, then read again.
     await refreshSuggestedTargets(supabase).catch(() => null)
-    targetRow = await supabase.from('targets').select('kcal,protein_g,carbs_g,fat_g').eq('day_type', dayType).maybeSingle()
+    targetList = (await supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g')).data ?? []
   }
+  const targetRow = { data: targetList.find((r) => r.day_type === dayType) ?? null }
 
   const cutoff = dayStartIso(addDays(date, -6))
   const weights = (body.data ?? []) as { measured_at: string; weight_kg: number }[]
@@ -116,5 +122,31 @@ export async function getToday(): Promise<TodayData> {
       kcal: targetRow.data?.kcal ?? null, protein_g: targetRow.data?.protein_g ?? null,
       carbs_g: targetRow.data?.carbs_g ?? null, fat_g: targetRow.data?.fat_g ?? null,
     },
+    lastSyncAt: (settingMap.last_sync as { at?: string } | undefined)?.at ?? null,
+    lastWeighInAt: weights[0]?.measured_at ?? null,
+  }
+}
+
+// Lightweight: the day type and its targets for any date (used by Diet and
+// by the meal-save response), without the rest of the Today data.
+export async function getDayTargets(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  date: string,
+): Promise<{ dayType: DayType; targets: TodayData['targets'] }> {
+  const [acts, override, rows] = await Promise.all([
+    supabase.from('activities').select('activity_type')
+      .gte('start_time', dayStartIso(date)).lt('start_time', dayStartIso(addDays(date, 1))),
+    supabase.from('day_overrides').select('day_type').eq('date', date).maybeSingle(),
+    supabase.from('targets').select('day_type,kcal,protein_g,carbs_g,fat_g'),
+  ])
+  const types = (acts.data ?? []).map((a) => a.activity_type as string)
+  const ran = types.some(isRun)
+  const lifted = types.some(isLift)
+  const dayType: DayType = (override.data?.day_type as DayType)
+    ?? (ran && lifted ? 'both' : ran ? 'run' : lifted ? 'lift' : 'rest')
+  const t = (rows.data ?? []).find((r) => r.day_type === dayType)
+  return {
+    dayType,
+    targets: { kcal: t?.kcal ?? null, protein_g: t?.protein_g ?? null, carbs_g: t?.carbs_g ?? null, fat_g: t?.fat_g ?? null },
   }
 }

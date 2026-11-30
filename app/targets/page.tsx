@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation'
-import { TabBar } from '@/components/TabBar'
 import { createClient } from '@/lib/supabase/server'
 import { refreshSuggestedTargets, DAY_TYPES, type DayType, type TargetBasis } from '@/lib/targets'
 import { localDate } from '@/lib/dates'
@@ -125,7 +124,6 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
           {recalculated ? <p className="muted" role="status" style={{ fontSize: 12 }}>Updated.</p> : null}
         </section>
       </main>
-      <TabBar current="diet" />
     </>
   )
 }

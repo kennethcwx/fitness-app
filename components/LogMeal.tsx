@@ -1,10 +1,13 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { MealEstimate, MealItem } from '@/lib/food-ai'
+import { flashToast } from '@/lib/toast'
 
 type SavedMeal = { id: string; name: string; kcal: number; protein_g: number }
 type Step = 'input' | 'estimating' | 'review' | 'saving'
+type DaySummary = { isToday: boolean; kcalLeft: number | null; proteinLeft: number | null }
 
 // Shrinks the photo before upload: faster on mobile data, cheaper for the AI.
 async function resize(file: File, max = 1024): Promise<Blob> {
@@ -33,18 +36,37 @@ function nowLocalInput(): string {
   return d.toISOString().slice(0, 16)
 }
 
+// One line for the toast after saving: what's left for the day.
+export function remainingLine(day: DaySummary | undefined): string | undefined {
+  if (!day || !day.isToday) return undefined
+  const parts: string[] = []
+  if (day.proteinLeft != null) parts.push(day.proteinLeft > 0 ? `${day.proteinLeft} g protein left` : 'Protein target reached')
+  if (day.kcalLeft != null) parts.push(day.kcalLeft >= 0 ? `${day.kcalLeft} kcal left` : `${-day.kcalLeft} kcal over`)
+  return parts.length ? parts.join(', ') + ' today.' : undefined
+}
+
 const MACROS: { key: keyof MealItem; label: string }[] = [
-  { key: 'kcal', label: 'kcal' }, { key: 'protein_g', label: 'P' }, { key: 'carbs_g', label: 'C' }, { key: 'fat_g', label: 'F' },
+  { key: 'kcal', label: 'kcal' }, { key: 'protein_g', label: 'Protein' }, { key: 'carbs_g', label: 'Carbs' }, { key: 'fat_g', label: 'Fat' },
 ]
 
+function stageText(seconds: number, hasPhoto: boolean): string {
+  if (seconds < 2) return hasPhoto ? 'Sending photo' : 'Sending description'
+  if (seconds < 8) return hasPhoto ? 'Reading your plate' : 'Working out portions'
+  return 'Still working. Plates with several items take longer'
+}
+
 export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
+  const router = useRouter()
   const fileInput = useRef<HTMLInputElement>(null)
+  const abort = useRef<AbortController | null>(null)
   const [step, setStep] = useState<Step>('input')
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  const [loggingId, setLoggingId] = useState<string | null>(null)
 
   const [title, setTitle] = useState('')
   const [items, setItems] = useState<MealItem[]>([])
@@ -52,12 +74,24 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
   const [eatenAt, setEatenAt] = useState(nowLocalInput())
   const [saveFrequent, setSaveFrequent] = useState(false)
 
+  // Warm up the Diet screen so the jump after saving is instant.
+  useEffect(() => { router.prefetch('/diet') }, [router])
+
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    const small = await resize(file)
-    setPhoto(small)
-    setPreview(URL.createObjectURL(small))
+    setError(null)
+    setPreparing(true)
+    try {
+      const small = await resize(file)
+      setPhoto(small)
+      setPreview(URL.createObjectURL(small))
+    } catch {
+      setError('That photo couldn’t be opened. Try taking it again, or describe the meal instead.')
+    } finally {
+      setPreparing(false)
+    }
   }
 
   async function estimate() {
@@ -66,18 +100,27 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
     setStep('estimating')
     setElapsed(0)
     const started = Date.now()
-    const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000)
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500)
+    abort.current = new AbortController()
     const form = new FormData()
     if (photo) form.append('photo', photo, 'meal.jpg')
     form.append('text', text)
-    const res = await fetch('/api/meals/estimate', { method: 'POST', body: form }).finally(() => clearInterval(timer))
-    const body = await res.json().catch(() => ({ error: 'Something went wrong.' }))
-    if (!res.ok) { setError(body.error); setStep('input'); return }
-    const est = body.estimate as MealEstimate
-    setTitle(est.title)
-    setItems(est.items)
-    setMeta({ provider: body.provider, raw: body.raw, photoPath: body.photoPath, confidence: est.confidence, notes: est.notes })
-    setStep('review')
+    try {
+      const res = await fetch('/api/meals/estimate', { method: 'POST', body: form, signal: abort.current.signal })
+      const body = await res.json().catch(() => ({ error: 'The estimate didn’t come back. Check your connection and try again.' }))
+      if (!res.ok) { setError(body.error); setStep('input'); return }
+      const est = body.estimate as MealEstimate
+      setTitle(est.title)
+      setItems(est.items)
+      setMeta({ provider: body.provider, raw: body.raw, photoPath: body.photoPath, confidence: est.confidence, notes: est.notes })
+      setEatenAt(nowLocalInput())
+      setStep('review')
+    } catch (err) {
+      setStep('input')
+      if ((err as Error).name !== 'AbortError') setError('No connection to the app. Check your signal and try again.')
+    } finally {
+      clearInterval(timer)
+    }
   }
 
   function update(i: number, key: keyof MealItem, value: string) {
@@ -99,83 +142,56 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
   async function save() {
     setError(null)
     setStep('saving')
-    const res = await fetch('/api/meals', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title, description: text, eatenAt: new Date(eatenAt).toISOString(), items,
-        photoPath: meta?.photoPath, provider: meta?.provider, confidence: meta?.confidence, aiRaw: meta?.raw,
-        saveAsFrequent: saveFrequent,
-      }),
-    })
-    if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? 'Could not save.'); setStep('review'); return }
-    window.location.href = '/diet'
+    try {
+      const res = await fetch('/api/meals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title, description: text, eatenAt: new Date(eatenAt).toISOString(), items,
+          photoPath: meta?.photoPath, provider: meta?.provider, confidence: meta?.confidence, aiRaw: meta?.raw,
+          saveAsFrequent: saveFrequent,
+        }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) { setError(body.error ?? 'The meal wasn’t saved. Try again.'); setStep('review'); return }
+      flashToast(`Saved ${body.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
+      router.push('/diet')
+      router.refresh()
+    } catch {
+      setError('No connection to the app. Your meal is still here, so try Save again.')
+      setStep('review')
+    }
   }
 
-  async function logSaved(id: string) {
+  async function logSaved(m: SavedMeal) {
     setError(null)
-    setStep('saving')
-    const res = await fetch('/api/meals', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ savedMealId: id, eatenAt: new Date().toISOString() }),
-    })
-    if (!res.ok) { setError('Could not log that meal.'); setStep('input'); return }
-    window.location.href = '/diet'
+    setLoggingId(m.id)
+    try {
+      const res = await fetch('/api/meals', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ savedMealId: m.id, eatenAt: new Date().toISOString() }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
+      flashToast(`Logged ${m.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
+      router.push('/diet')
+      router.refresh()
+    } catch {
+      setError('No connection to the app. Try again.')
+    } finally {
+      setLoggingId(null)
+    }
   }
 
   const total = (k: keyof MealItem) => items.reduce((a, i) => a + Number(i[k] || 0), 0)
 
   if (step === 'review' || step === 'saving') {
+    const low = meta?.confidence === 'low'
     return (
       <div className="stack">
         {preview ? <img src={preview} alt="Your meal" className="meal-photo" /> : null}
-        <label className="field">
-          <span className="label">Meal</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        {meta ? (
-          <p className="muted" style={{ fontSize: 12 }}>
-            Confidence: {meta.confidence}{meta.notes ? `. ${meta.notes}` : ''}
-          </p>
-        ) : null}
 
-        <div className="card stack">
-          <div className="bar-head"><span className="label">Items</span><span className="label">Edit any number</span></div>
-          {items.map((item, i) => (
-            <div key={i} className="item-row">
-              <div className="item-top">
-                <input className="item-name" value={item.name} onChange={(e) => update(i, 'name', e.target.value)} aria-label="Item name" />
-                <input className="item-num" inputMode="numeric" value={item.grams ?? ''} placeholder="g"
-                  onChange={(e) => update(i, 'grams', e.target.value)} aria-label="Grams" />
-                <span className="mono muted" style={{ fontSize: 11 }}>g</span>
-                <button type="button" className="icon-btn" aria-label={`Remove ${item.name}`}
-                  onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>×</button>
-              </div>
-              <div className="item-macros">
-                {MACROS.map((m) => (
-                  <label key={m.key} className="macro-field">
-                    <span className="label">{m.label}</span>
-                    <input inputMode="decimal" value={String(item[m.key] ?? '')} onChange={(e) => update(i, m.key, e.target.value)} />
-                  </label>
-                ))}
-              </div>
-            </div>
-          ))}
-          <button type="button" className="btn" onClick={() => setItems((p) => [...p, { name: '', grams: null, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }])}>
-            Add item
-          </button>
-        </div>
-
-        <div className="card">
-          <div className="bar-head" style={{ marginBottom: 10 }}><span className="label">Portion</span></div>
-          <div className="chip-row">
-            {[0.5, 0.75, 1.25, 1.5].map((f) => (
-              <button key={f} type="button" className="chip" onClick={() => scaleAll(f)}>×{f}</button>
-            ))}
-          </div>
-        </div>
-
-        <div className="card totals">
+        <div className="totals-sticky card totals" aria-live="polite">
           <div><div className="label">kcal</div><div className="big">{Math.round(total('kcal'))}</div></div>
           <div><div className="label">Protein</div><div className="big">{Math.round(total('protein_g'))}g</div></div>
           <div><div className="label">Carbs</div><div className="big">{Math.round(total('carbs_g'))}g</div></div>
@@ -183,53 +199,125 @@ export function LogMeal({ savedMeals }: { savedMeals: SavedMeal[] }) {
         </div>
 
         <label className="field">
-          <span className="label">Eaten at</span>
+          <span className="field-label">Meal name</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+
+        {meta ? (
+          <div className={`notice ${low ? 'warn' : ''}`}>
+            <span className={`confidence ${meta.confidence}`}>{meta.confidence} confidence</span>
+            <span>{low ? 'Check the portions before saving.' : meta.notes ?? 'Adjust anything that looks off.'}</span>
+          </div>
+        ) : null}
+
+        <div className="card stack">
+          <div className="section-title">What’s on the plate</div>
+          {items.map((item, i) => (
+            <div key={i} className="item-row">
+              <div className="item-top">
+                <input className="item-name" value={item.name} onChange={(e) => update(i, 'name', e.target.value)} aria-label="Item name" />
+                <input className="item-num" inputMode="numeric" value={item.grams ?? ''} placeholder="–"
+                  onChange={(e) => update(i, 'grams', e.target.value)} aria-label={`Grams of ${item.name}`} />
+                <span className="unit">g</span>
+                <button type="button" className="icon-btn" aria-label={`Remove ${item.name}`}
+                  onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>×</button>
+              </div>
+              <div className="item-macros">
+                {MACROS.map((m) => (
+                  <label key={m.key} className="macro-field">
+                    <span className="field-label small">{m.label}</span>
+                    <input inputMode="decimal" value={String(item[m.key] ?? '')} onChange={(e) => update(i, m.key, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button type="button" className="btn" onClick={() => setItems((p) => [...p, { name: '', grams: null, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }])}>
+            Add an item
+          </button>
+        </div>
+
+        <div className="card stack">
+          <div className="section-title">Bigger or smaller portion?</div>
+          <div className="chip-row">
+            {[0.5, 0.75, 1.25, 1.5].map((f) => (
+              <button key={f} type="button" className="chip" onClick={() => scaleAll(f)}>×{f}</button>
+            ))}
+          </div>
+        </div>
+
+        <label className="field">
+          <span className="field-label">Eaten at</span>
           <input type="datetime-local" value={eatenAt} onChange={(e) => setEatenAt(e.target.value)} />
         </label>
         <label className="check">
           <input type="checkbox" checked={saveFrequent} onChange={(e) => setSaveFrequent(e.target.checked)} />
-          <span>Save as a frequent meal</span>
+          <span>Save as a frequent meal for one-tap logging</span>
         </label>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        <button className="btn btn-primary" onClick={save} disabled={step === 'saving'}>
-          {step === 'saving' ? 'Saving…' : 'Save meal'}
+        <button className="btn btn-primary" onClick={save} disabled={step === 'saving' || !items.length}>
+          {step === 'saving' ? <><span className="spinner" aria-hidden="true" />Saving</> : 'Save meal'}
         </button>
-        <button className="btn" onClick={() => setStep('input')} disabled={step === 'saving'}>Back</button>
+        <button className="btn btn-quiet" onClick={() => setStep('input')} disabled={step === 'saving'}>Back to photo</button>
       </div>
     )
   }
 
+  const estimating = step === 'estimating'
   return (
     <div className="stack">
       <input ref={fileInput} type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
-      {preview ? (
-        <button type="button" className="photo-btn has-photo" onClick={() => fileInput.current?.click()} aria-label="Retake photo">
-          <img src={preview} alt="Your meal" className="meal-photo" />
-        </button>
-      ) : (
-        <button type="button" className="photo-btn" onClick={() => fileInput.current?.click()}>
-          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-            strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-          <span>Take or choose a photo</span>
-        </button>
-      )}
+      <button type="button" className={`photo-btn${preview ? ' has-photo' : ''}`} onClick={() => fileInput.current?.click()}
+        disabled={estimating || preparing} aria-label={preview ? 'Retake photo' : 'Take or choose a photo'}>
+        {preview ? (
+          <>
+            <img src={preview} alt="" className="meal-photo" />
+            {!estimating ? <span className="photo-retake">Retake</span> : null}
+            {estimating ? <span className="scan" aria-hidden="true" /> : null}
+          </>
+        ) : preparing ? (
+          <><span className="spinner" aria-hidden="true" /><span>Preparing photo</span></>
+        ) : (
+          <>
+            <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            <span>Take or choose a photo</span>
+          </>
+        )}
+      </button>
       <label className="field">
-        <span className="label">What did you eat? (optional with a photo)</span>
-        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)}
+        <span className="field-label">Add details <span className="muted">(optional with a photo)</span></span>
+        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} disabled={estimating}
           placeholder="e.g. chicken rice, extra chicken, half rice, iced kopi-o kosong" />
       </label>
-      {error ? <p className="error" role="alert">{error}</p> : null}
-      <button className="btn btn-primary" onClick={estimate} disabled={step === 'estimating'}>
-        {step === 'estimating' ? `Estimating… ${elapsed}s` : 'Estimate'}
-      </button>
+      {error ? (
+        <div className="notice error-notice" role="alert"><span>{error}</span></div>
+      ) : null}
 
-      {savedMeals.length ? (
-        <section className="stack" aria-label="Frequent meals" style={{ marginTop: 8 }}>
-          <div className="label">Frequent meals · tap to log now</div>
+      {estimating ? (
+        <div className="estimating" role="status" aria-live="polite">
+          <div className="estimating-row">
+            <span className="spinner" aria-hidden="true" />
+            <span>{stageText(elapsed, !!photo)}</span>
+            <span className="mono muted">{elapsed}s</span>
+          </div>
+          <button type="button" className="btn btn-quiet" onClick={() => abort.current?.abort()}>Cancel</button>
+        </div>
+      ) : (
+        <button className="btn btn-primary" onClick={estimate} disabled={preparing || (!photo && !text.trim())}>
+          Estimate calories and macros
+        </button>
+      )}
+
+      {savedMeals.length && !estimating ? (
+        <section className="stack" aria-label="Frequent meals" style={{ marginTop: 12 }}>
+          <div className="section-title">Frequent meals <span className="muted">tap to log now</span></div>
           {savedMeals.map((m) => (
-            <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m.id)}>
+            <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m)} disabled={loggingId != null}>
               <span>{m.name}</span>
-              <span className="mono muted" style={{ fontSize: 12 }}>{Math.round(m.kcal)} kcal · {Math.round(m.protein_g)}g P</span>
+              <span className="mono muted" style={{ fontSize: 12 }}>
+                {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
+              </span>
             </button>
           ))}
         </section>

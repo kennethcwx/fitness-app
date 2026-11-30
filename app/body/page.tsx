@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation'
-import { TabBar } from '@/components/TabBar'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -65,7 +64,6 @@ export default async function BodyPage({ searchParams }: { searchParams: Promise
           ))}
         </section>
       </main>
-      <TabBar current="today" />
     </>
   )
 }

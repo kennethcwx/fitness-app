@@ -1,8 +1,8 @@
-import { TabBar } from '@/components/TabBar'
+import Link from 'next/link'
 import { DeleteMeal } from '@/components/DeleteMeal'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, dayStartIso, formatHeaderDate, localDate } from '@/lib/dates'
-import { getToday } from '@/lib/today'
+import { getDayTargets } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +16,11 @@ export default async function DietPage({ searchParams }: { searchParams: Promise
   const date = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today
   const supabase = await createClient()
 
-  const [{ data: meals }, todayData] = await Promise.all([
+  const [{ data: meals }, dayTargets] = await Promise.all([
     supabase.from('meals').select('id,eaten_at,description,photo_path,kcal,protein_g,carbs_g,fat_g,confidence,provider')
       .gte('eaten_at', dayStartIso(date)).lt('eaten_at', dayStartIso(addDays(date, 1)))
       .order('eaten_at', { ascending: true }),
-    date === today ? getToday() : Promise.resolve(null),
+    getDayTargets(supabase, date),
   ])
 
   const paths = (meals ?? []).map((m) => m.photo_path).filter((p): p is string => !!p)
@@ -33,7 +33,7 @@ export default async function DietPage({ searchParams }: { searchParams: Promise
     (a, m) => ({ kcal: a.kcal + Number(m.kcal), p: a.p + Number(m.protein_g), c: a.c + Number(m.carbs_g), f: a.f + Number(m.fat_g) }),
     { kcal: 0, p: 0, c: 0, f: 0 },
   )
-  const t = todayData?.targets
+  const t = dayTargets.targets
 
   return (
     <>
@@ -41,9 +41,9 @@ export default async function DietPage({ searchParams }: { searchParams: Promise
         <header className="header">
           <h1 className="display">Diet</h1>
           <nav className="chip-row" aria-label="Change day">
-            <a className="chip" href={`/diet?date=${addDays(date, -1)}`} aria-label="Previous day">‹</a>
+            <Link className="chip" href={`/diet?date=${addDays(date, -1)}`} aria-label="Previous day">‹</Link>
             <span className="mono" style={{ fontSize: 12 }}>{date === today ? 'TODAY' : formatHeaderDate(date)}</span>
-            {date < today ? <a className="chip" href={`/diet?date=${addDays(date, 1)}`} aria-label="Next day">›</a> : null}
+            {date < today ? <Link className="chip" href={`/diet?date=${addDays(date, 1)}`} aria-label="Next day">›</Link> : null}
           </nav>
         </header>
 
@@ -55,7 +55,9 @@ export default async function DietPage({ searchParams }: { searchParams: Promise
         </section>
 
         {(meals ?? []).length === 0 ? (
-          <section className="card"><p className="muted">No meals logged {date === today ? 'yet today' : 'on this day'}.</p></section>
+          <section className="card stack">
+            <p className="muted">{date === today ? 'No meals logged yet today. Snap your next plate, or type what you ate.' : 'No meals logged on this day.'}</p>
+          </section>
         ) : (
           (meals ?? []).map((m) => (
             <section key={m.id} className="card meal-row">
@@ -71,11 +73,9 @@ export default async function DietPage({ searchParams }: { searchParams: Promise
           ))
         )}
 
-        <a href="/log" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
-          Log a meal
-        </a>
+        <Link href="/log" className="btn btn-primary btn-link">Log a meal</Link>
+        <Link href="/targets" className="text-link" style={{ alignSelf: 'center' }}>Change targets</Link>
       </main>
-      <TabBar current="diet" />
     </>
   )
 }
