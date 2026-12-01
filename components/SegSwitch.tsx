@@ -12,7 +12,7 @@ export function SegSwitch({ options, value, label }: { options: { value: string;
   if (value !== last) { setLast(value); setPicked(value) }
   const thumb = useSlidingIndicator<HTMLSpanElement>('a.on', [picked])
   return (
-    <span className="seg-switch" role="group" aria-label={label} ref={thumb.ref}>
+    <span className={`seg-switch${thumb.ready ? ' live' : ''}`} role="group" aria-label={label} ref={thumb.ref}>
       <span className={`seg-thumb${thumb.ready ? ' ready' : ''}`} style={thumb.style} aria-hidden="true" />
       {options.map((o) => (
         <Link key={o.value} href={o.href} scroll={false} className={picked === o.value ? 'on' : ''}

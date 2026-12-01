@@ -13,8 +13,12 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  // 'suggest' shows the guess or the split; 'pick' is choosing yourself.
+  const [mode, setMode] = useState<'suggest' | 'pick'>(unnamed.guess || unnamed.split.length ? 'suggest' : 'pick')
   const [pick, setPick] = useState<string | null>(null)
-  const [count, setCount] = useState(unnamed.sets)
+  const [wanted, setWanted] = useState(unnamed.sets)
+  const count = Math.max(1, Math.min(wanted, unnamed.sets)) // stays valid as sets get named
+  const setCount = (f: (c: number) => number) => setWanted((w) => f(Math.max(1, Math.min(w, unnamed.sets))))
   const [busy, setBusy] = useState(false)
 
   async function save(key: string, sets: number) {
@@ -26,7 +30,7 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
       showToast(`Named ${sets} set${sets === 1 ? '' : 's'} as ${json.name}`, 'success')
       setPick(null)
       if (json.left === 0) setOpen(false)
-      else setCount(json.left)
+      else { setWanted(json.left); setMode('pick') } // carry on naming the rest
       router.refresh()
     } catch (e) {
       showToast(e instanceof Error && e.message ? e.message : 'Couldn’t save. Try again.', 'error')
@@ -84,17 +88,17 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
           </button>
         ) : (
           <div className="name-sets-panel">
-            {unnamed.guess && !pick ? (
+            {mode === 'suggest' && unnamed.guess ? (
               <div className="guess">
                 <p>Probably <strong>{unnamed.guess.name}</strong>: {unnamed.guess.why}.</p>
                 <div className="chip-row">
                   <button type="button" className="chip active" disabled={busy} onClick={() => save(unnamed.guess!.key, unnamed.sets)}>
                     Yes, all {unnamed.sets}
                   </button>
-                  <button type="button" className="chip" disabled={busy} onClick={() => setPick('')}>Something else</button>
+                  <button type="button" className="chip" disabled={busy} onClick={() => setMode('pick')}>Something else</button>
                 </div>
               </div>
-            ) : unnamed.split.length && pick == null ? (
+            ) : mode === 'suggest' && unnamed.split.length ? (
               <div className="guess">
                 <p>Split across your usual exercises?</p>
                 <div className="split-list">
@@ -102,12 +106,12 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
                 </div>
                 <div className="chip-row">
                   <button type="button" className="chip active" disabled={busy} onClick={useSplit}>{busy ? 'Saving…' : 'Use this'}</button>
-                  <button type="button" className="chip" disabled={busy} onClick={() => setPick('')}>Pick myself</button>
+                  <button type="button" className="chip" disabled={busy} onClick={() => setMode('pick')}>Pick myself</button>
                 </div>
               </div>
             ) : (
               <>
-                <div className="label">Which exercise?</div>
+                <div className="label">Which exercise? <span className="muted-inline">{unnamed.sets} unnamed left</span></div>
                 {yourExercises.length ? (
                   <div className="chip-row">
                     {yourExercises.map((e) => (
@@ -115,13 +119,13 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
                     ))}
                   </div>
                 ) : null}
-                <select className="name-sets-select" value={pick && !yours.has(pick) ? pick : ''} onChange={(e) => setPick(e.target.value || null)} aria-label="All exercises">
+                <select className="name-sets-select" value={pick && !yours.has(pick) ? pick : ''} onChange={(e) => { if (e.target.value) setPick(e.target.value) }} aria-label="All exercises">
                   <option value="">{yourExercises.length ? 'Other exercise…' : 'Pick an exercise…'}</option>
                   {allExercises.filter((e) => !yours.has(e.key)).map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}
                 </select>
                 {unnamed.sets > 1 ? (
                   <div className="stepper-row">
-                    <span>Sets</span>
+                    <span>Sets of this exercise</span>
                     <div className="stepper">
                       <button type="button" aria-label="Fewer sets" onClick={() => setCount((c) => Math.max(1, c - 1))} disabled={count <= 1}>−</button>
                       <span className="mono">{count} of {unnamed.sets}</span>
@@ -130,10 +134,10 @@ export function NameSets({ activityId, unnamed, yourExercises, allExercises }: {
                   </div>
                 ) : null}
                 <div className="chip-row">
-                  <button type="button" className="chip active" disabled={!pick || busy} onClick={() => pick && save(pick, Math.min(count, unnamed.sets))}>
-                    {busy ? 'Saving…' : 'Save'}
+                  <button type="button" className="chip active" disabled={!pick || busy} onClick={() => pick && save(pick, count)}>
+                    {busy ? 'Saving…' : !pick ? 'Pick an exercise' : count === unnamed.sets ? `Name all ${count}` : `Name ${count} of ${unnamed.sets}`}
                   </button>
-                  <button type="button" className="chip" onClick={() => { setOpen(false); setPick(null) }}>Cancel</button>
+                  <button type="button" className="chip" onClick={() => { setOpen(false); setPick(null); setMode(unnamed.guess || unnamed.split.length ? 'suggest' : 'pick') }}>Cancel</button>
                 </div>
               </>
             )}

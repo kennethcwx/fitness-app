@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getTrends } from '@/lib/trends'
+import { getBodyRecent } from '@/lib/trends'
 import { PageHeader } from '@/components/PageHeader'
 import { TrendChart } from '@/components/TrendChart'
 import { FlashToast } from '@/components/FlashToast'
@@ -40,7 +40,7 @@ export default async function BodyPage({ searchParams }: { searchParams: Promise
   const { error, saved } = await searchParams
   const supabase = await createClient()
   const [trends, { data: recent }] = await Promise.all([
-    getTrends(supabase, 30),
+    getBodyRecent(supabase, 30),
     supabase.from('body_measurements').select('id,measured_at,source,weight_kg,body_fat_pct,waist_cm')
       .order('measured_at', { ascending: false }).limit(12),
   ])
@@ -60,7 +60,7 @@ export default async function BodyPage({ searchParams }: { searchParams: Promise
       <section className="card stack" aria-label="Weight, last 30 days">
         <div className="section-title">Weight · 30 days</div>
         <TrendChart kind="line" label="Weight, 7-day average, last 30 days" unit="kg" decimals={1} band={trends.band}
-          data={trends.weight.avg7.map((p, i) => ({ ...p, dot: trends.weight.daily[i].value }))} />
+          data={trends.chart} />
       </section>
 
       <form action={saveBody} className="card stack" aria-label="Log a measurement">

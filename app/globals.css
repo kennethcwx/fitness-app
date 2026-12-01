@@ -695,3 +695,5 @@ html, body { overflow-x: clip; }
 .error-notice { flex-direction: column; align-items: flex-start; gap: 10px; }
 .error-notice .chip { color: var(--text); border-color: var(--line); }
 button.text-link { background: none; border: 0; cursor: pointer; font: inherit; }
+
+.seg-switch:not(.live) a.on { background: var(--text); }

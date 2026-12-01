@@ -4,7 +4,7 @@ import { targetsForRange } from '@/lib/diet'
 
 type Db = Awaited<ReturnType<typeof createClient>>
 
-export type Point = { date: string; value: number | null }
+export type View = 'week' | 'month'
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
 const r1 = (n: number | null) => (n == null ? null : Math.round(n * 10) / 10)
 
@@ -13,32 +13,47 @@ function days(from: string, to: string): string[] {
   for (let d = from; d <= to; d = addDays(d, 1)) out.push(d)
   return out
 }
+const monthStart = (d: string) => d.slice(0, 7) + '-01'
+function addMonths(d: string, n: number): string {
+  const x = new Date(monthStart(d) + 'T00:00:00Z')
+  x.setUTCMonth(x.getUTCMonth() + n)
+  return x.toISOString().slice(0, 10)
+}
 
-export async function getTrends(supabase: Db, rangeDays = 90) {
+// Weekly: the last 12 weeks (Mon–Sun). Monthly: the last 6 calendar months.
+// The newest period is the current one, so it's partial.
+function periods(view: View, today: string): { start: string; end: string }[] {
+  if (view === 'week') {
+    const w0 = addDays(weekStart(today), -7 * 11)
+    return Array.from({ length: 12 }, (_, i) => ({ start: addDays(w0, i * 7), end: addDays(w0, i * 7 + 6) }))
+  }
+  const m0 = addMonths(today, -5)
+  return Array.from({ length: 6 }, (_, i) => ({ start: addMonths(m0, i), end: addDays(addMonths(m0, i + 1), -1) }))
+}
+
+export async function getTrends(supabase: Db, view: View = 'week') {
   const today = localDate()
-  const bodyFrom = addDays(today, -Math.max(rangeDays, 42))
-  const foodFrom = addDays(today, -27)
-  const weeksFrom = addDays(weekStart(today), -7 * 7) // 8 weeks incl. this one
+  const ps = periods(view, today)
+  const from = ps[0].start < addDays(today, -41) ? ps[0].start : addDays(today, -41) // recomp needs ~6 weeks
 
   const [body, meals, targets, health, lifts, runs, settings] = await Promise.all([
     supabase.from('body_measurements').select('measured_at,weight_kg,body_fat_pct,waist_cm')
-      .gte('measured_at', dayStartIso(bodyFrom)).order('measured_at'),
-    supabase.from('meals').select('eaten_at,kcal,protein_g').gte('eaten_at', dayStartIso(foodFrom)),
-    targetsForRange(supabase, foodFrom, today),
+      .gte('measured_at', dayStartIso(from)).order('measured_at'),
+    supabase.from('meals').select('eaten_at,kcal,protein_g').gte('eaten_at', dayStartIso(ps[0].start)),
+    targetsForRange(supabase, ps[0].start, today),
     supabase.from('daily_health').select('date,sleep_seconds,hrv_overnight_ms,hrv_baseline_low,hrv_baseline_high')
-      .gte('date', foodFrom).order('date'),
-    supabase.from('lift_sets').select('sets,activities!inner(start_time)').gte('activities.start_time', dayStartIso(weeksFrom)),
-    supabase.from('activities').select('start_time,distance_m').ilike('activity_type', '%run%').gte('start_time', dayStartIso(weeksFrom)),
-    supabase.from('settings').select('key,value').in('key', ['weight_band_kg', 'height_cm']),
+      .gte('date', ps[0].start).order('date'),
+    supabase.from('lift_sets').select('sets,activities!inner(start_time)').gte('activities.start_time', dayStartIso(ps[0].start)),
+    supabase.from('activities').select('start_time,distance_m').ilike('activity_type', '%run%').gte('start_time', dayStartIso(ps[0].start)),
+    supabase.from('settings').select('key,value').in('key', ['weight_band_kg']),
   ])
   const setting = Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value]))
   const band = (setting.weight_band_kg as [number, number]) ?? [65, 70]
 
-  // ---------- Body ----------
-  const rows = body.data ?? []
+  // ---------- Body: readings by day ----------
   const byDay = (key: 'weight_kg' | 'body_fat_pct' | 'waist_cm') => {
     const m = new Map<string, number[]>()
-    for (const r of rows) {
+    for (const r of body.data ?? []) {
       if (r[key] == null) continue
       const d = localDate(new Date(r.measured_at))
       m.set(d, [...(m.get(d) ?? []), Number(r[key])])
@@ -48,14 +63,8 @@ export async function getTrends(supabase: Db, rangeDays = 90) {
   const weightDays = byDay('weight_kg')
   const fatDays = byDay('body_fat_pct')
   const waistDays = byDay('waist_cm')
-  const chartFrom = addDays(today, -(rangeDays - 1))
-  const span = days(chartFrom, today)
-  const daily = (m: Map<string, number[]>): Point[] => span.map((d) => ({ date: d, value: r1(avg(m.get(d) ?? [])) }))
-  // 7-day average: mean of readings in the 7 days ending that day.
-  const rolling = (m: Map<string, number[]>): Point[] => span.map((d) => {
-    const vals = days(addDays(d, -6), d).flatMap((x) => m.get(x) ?? [])
-    return { date: d, value: m.has(d) || vals.length >= 2 ? r1(avg(vals)) : null }
-  })
+  const inPeriod = (m: Map<string, number[]>, p: { start: string; end: string }) =>
+    [...m.entries()].filter(([d]) => d >= p.start && d <= p.end).flatMap(([, v]) => v)
 
   // Recomp check: last 7 days against the 7 days four weeks earlier.
   const windowAvg = (m: Map<string, number[]>, end: string) => avg(days(addDays(end, -6), end).flatMap((d) => m.get(d) ?? []))
@@ -70,59 +79,87 @@ export async function getTrends(supabase: Db, rangeDays = 90) {
     }
   })() : null
 
-  // ---------- Food (last 28 days) ----------
-  const foodDays = days(foodFrom, today)
-  const food = foodDays.map((d) => {
-    const ms = (meals.data ?? []).filter((m) => localDate(new Date(m.eaten_at)) === d)
-    const t = targets.get(d)
-    return {
-      date: d, logged: ms.length > 0,
-      kcal: Math.round(ms.reduce((a, m) => a + Number(m.kcal), 0)),
-      protein: Math.round(ms.reduce((a, m) => a + Number(m.protein_g), 0)),
-      kcalTarget: t?.kcal ?? null, proteinTarget: t?.protein_g ?? null,
-    }
-  })
-  const logged = food.filter((f) => f.logged && f.date !== today)
-  const foodStats = {
-    loggedDays: logged.length, totalDays: foodDays.length - 1,
-    avgKcal: avg(logged.map((f) => f.kcal)), avgKcalTarget: avg(logged.map((f) => f.kcalTarget ?? 0).filter(Boolean)),
-    proteinHit: logged.filter((f) => f.proteinTarget && f.protein >= f.proteinTarget * 0.95).length,
-    avgProtein: avg(logged.map((f) => f.protein)),
-  }
-
-  // ---------- Training (8 weeks) ----------
-  const weeks = Array.from({ length: 8 }, (_, i) => addDays(weeksFrom, i * 7))
-  const inWeek = (iso: string, w: string) => { const d = localDate(new Date(iso)); return d >= w && d < addDays(w, 7) }
+  // ---------- Per period ----------
+  const mealRows = meals.data ?? []
   type LiftRow = { sets: number | null; activities: { start_time: string } | null }
   const liftRows = (lifts.data ?? []) as unknown as LiftRow[]
-  const training = weeks.map((w) => ({
-    weekStart: w,
-    sets: liftRows.filter((r) => r.activities && inWeek(r.activities.start_time, w)).reduce((a, r) => a + (r.sets ?? 1), 0),
-    km: r1((runs.data ?? []).filter((r) => inWeek(r.start_time, w)).reduce((a, r) => a + Number(r.distance_m ?? 0) / 1000, 0))!,
-  }))
+  const healthRows = health.data ?? []
 
-  // ---------- Recovery (28 nights) ----------
-  const h = new Map((health.data ?? []).map((r) => [r.date, r]))
-  const recovery = foodDays.map((d) => {
-    const r = h.get(d)
+  const series = ps.map((p) => {
+    const span = days(p.start, p.end < today ? p.end : today)
+    const loggedDays = span.filter((d) => d !== today).map((d) => {
+      const ms = mealRows.filter((m) => localDate(new Date(m.eaten_at)) === d)
+      return ms.length ? { d, kcal: ms.reduce((a, m) => a + Number(m.kcal), 0), protein: ms.reduce((a, m) => a + Number(m.protein_g), 0) } : null
+    }).filter((x): x is { d: string; kcal: number; protein: number } => !!x)
+    const tg = loggedDays.map((x) => targets.get(x.d)).filter(Boolean)
+    const inSpan = (iso: string) => { const d = localDate(new Date(iso)); return d >= p.start && d <= p.end }
+    const hs = healthRows.filter((h) => h.date >= p.start && h.date <= p.end)
+    const num = (xs: unknown[]) => xs.filter((v) => v != null).map(Number)
+    const waist = inPeriod(waistDays, p)
     return {
-      date: d,
-      hrv: r?.hrv_overnight_ms != null ? Number(r.hrv_overnight_ms) : null,
-      low: r?.hrv_baseline_low != null ? Number(r.hrv_baseline_low) : null,
-      high: r?.hrv_baseline_high != null ? Number(r.hrv_baseline_high) : null,
-      sleepH: r?.sleep_seconds ? Math.round((r.sleep_seconds / 3600) * 10) / 10 : null,
+      date: p.start,
+      weight: r1(avg(inPeriod(weightDays, p))),
+      fat: r1(avg(inPeriod(fatDays, p))),
+      waist: waist.length ? r1(waist.at(-1)!) : null,
+      loggedDays: loggedDays.length,
+      days: span.filter((d) => d !== today).length,
+      kcal: loggedDays.length ? Math.round(avg(loggedDays.map((x) => x.kcal))!) : null,
+      kcalTarget: tg.length ? Math.round(avg(tg.map((t) => t!.kcal ?? 0))!) : null,
+      protein: loggedDays.length ? Math.round(avg(loggedDays.map((x) => x.protein))!) : null,
+      proteinTarget: tg.length ? Math.round(avg(tg.map((t) => t!.protein_g ?? 0))!) : null,
+      proteinHit: loggedDays.filter((x) => { const t = targets.get(x.d); return t?.protein_g && x.protein >= t.protein_g * 0.95 }).length,
+      sets: liftRows.filter((r) => r.activities && inSpan(r.activities.start_time)).reduce((a, r) => a + (r.sets ?? 1), 0),
+      km: r1((runs.data ?? []).filter((r) => inSpan(r.start_time)).reduce((a, r) => a + Number(r.distance_m ?? 0) / 1000, 0))!,
+      hrv: r1(avg(num(hs.map((h) => h.hrv_overnight_ms)))),
+      hrvLow: r1(avg(num(hs.map((h) => h.hrv_baseline_low)))),
+      hrvHigh: r1(avg(num(hs.map((h) => h.hrv_baseline_high)))),
+      sleepH: r1(avg(num(hs.map((h) => h.sleep_seconds)).map((s) => s / 3600))),
     }
   })
 
+  const done = series.slice(0, -1) // completed periods only, for the summary lines
+  const totalLogged = done.reduce((a, p) => a + p.loggedDays, 0)
   return {
-    today, band, rangeDays,
-    weight: { daily: daily(weightDays), avg7: rolling(weightDays) },
-    fat: rolling(fatDays), waist: daily(waistDays).filter((p) => p.value != null),
+    today, band, view, series,
     latest: {
       weight: r1(windowAvg(weightDays, today)), fat: r1(windowAvg(fatDays, today)),
-      waist: [...waistDays.entries()].at(-1)?.[1].at(-1) ?? null,
-      waistDate: [...waistDays.keys()].at(-1) ?? null,
+      waist: [...waistDays.values()].at(-1)?.at(-1) ?? null,
     },
-    recomp, food, foodStats, training, recovery,
+    recomp,
+    foodStats: {
+      loggedDays: totalLogged,
+      totalDays: done.reduce((a, p) => a + p.days, 0),
+      proteinHit: done.reduce((a, p) => a + p.proteinHit, 0),
+      avgKcal: avg(done.filter((p) => p.kcal != null).map((p) => p.kcal!)),
+      avgKcalTarget: avg(done.filter((p) => p.kcalTarget != null).map((p) => p.kcalTarget!)),
+    },
+  }
+}
+
+// Daily weight for the Body screen: each day's reading, the 7-day average,
+// and the latest averages for the stat tiles.
+export async function getBodyRecent(supabase: Db, span = 30) {
+  const today = localDate()
+  const from = addDays(today, -(span + 6))
+  const [{ data }, { data: band }] = await Promise.all([
+    supabase.from('body_measurements').select('measured_at,weight_kg,body_fat_pct,waist_cm').gte('measured_at', dayStartIso(from)).order('measured_at'),
+    supabase.from('settings').select('value').eq('key', 'weight_band_kg').maybeSingle(),
+  ])
+  const by = (key: 'weight_kg' | 'body_fat_pct' | 'waist_cm') => {
+    const m = new Map<string, number[]>()
+    for (const r of data ?? []) if (r[key] != null) { const d = localDate(new Date(r.measured_at)); m.set(d, [...(m.get(d) ?? []), Number(r[key])]) }
+    return m
+  }
+  const w = by('weight_kg'), f = by('body_fat_pct'), waist = by('waist_cm')
+  const last7 = (m: Map<string, number[]>, end: string) => avg(days(addDays(end, -6), end).flatMap((d) => m.get(d) ?? []))
+  const chart = days(addDays(today, -(span - 1)), today).map((d) => ({
+    date: d,
+    value: w.has(d) || days(addDays(d, -6), d).filter((x) => w.has(x)).length >= 2 ? r1(last7(w, d)) : null,
+    dot: r1(avg(w.get(d) ?? [])),
+  }))
+  return {
+    band: (band?.value as [number, number]) ?? [65, 70],
+    chart,
+    latest: { weight: r1(last7(w, today)), fat: r1(last7(f, today)), waist: [...waist.values()].at(-1)?.at(-1) ?? null },
   }
 }

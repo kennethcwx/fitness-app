@@ -26,14 +26,16 @@ type Props = {
   overTarget?: boolean // bars above target turn orange
   zero?: boolean // bars and counts start at zero
   height?: number
-  dateFormat?: 'day' | 'week'
+  dateFormat?: 'day' | 'week' | 'month'
   compact?: boolean // small card: no axes, just the shape
 }
 
 
-function fmtDate(d: string, mode: 'day' | 'week') {
-  const s = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(d + 'T00:00:00Z'))
-  return mode === 'week' ? `Week of ${s}` : s
+function fmtDate(d: string, mode: 'day' | 'week' | 'month', axis = false) {
+  const date = new Date(d + 'T00:00:00Z')
+  if (mode === 'month') return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: axis ? 'short' : 'long', year: axis ? undefined : 'numeric' }).format(date)
+  const s = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(date)
+  return mode === 'week' && !axis ? `Week of ${s}` : s
 }
 
 function niceTicks(min: number, max: number, count = 3): number[] {
@@ -88,7 +90,7 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
 
   const lastIdx = data.map((d) => d.value).findLastIndex((v) => v != null)
   const barW = Math.max(2, Math.min(18, slot * 0.62))
-  const xLabels = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : data.map((_, i) => i)
+  const xLabels = dateFormat === 'month' || n <= 2 ? data.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1]
   const h = hover != null ? data[hover] : null
 
   function onMove(e: React.PointerEvent<SVGRectElement>) {
@@ -148,7 +150,7 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
 
         {!compact && xLabels.map((i) => (
           <text key={`x${i}`} x={x(i)} y={H - 6} className="chart-axis" textAnchor={i === 0 && kind === 'line' ? 'start' : i === n - 1 && kind === 'line' ? 'end' : 'middle'}>
-            {fmtDate(data[i].date, 'day')}
+            {fmtDate(data[i].date, dateFormat, true)}
           </text>
         ))}
 

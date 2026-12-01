@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { bearerMatches, isOwnerSession } from '@/lib/auth'
 import { addDays, localDate } from '@/lib/dates'
 import { env } from '@/lib/env'
+import { isLift } from '@/lib/today'
 import { refreshSuggestedTargets } from '@/lib/targets'
 import {
   ENDPOINTS, garminGet, mapActivities, mapDailySummaries, mapHrv, mapSleep, mapVo2max, mapWeights,
@@ -48,7 +49,10 @@ export async function GET(request: Request) {
     }
 
     // All Garmin requests run at once instead of one after another.
-    const acts = ENDPOINTS.activities(from, to)
+    // Workouts are re-read for at least 3 weeks, so exercises you name in
+    // Garmin after the fact (on older sessions) come through on the next sync.
+    const actsFrom = addDays(to, -20) < from ? addDays(to, -20) : from
+    const acts = ENDPOINTS.activities(actsFrom, to)
     const w = ENDPOINTS.weight(from, to)
     const [healthResults, actRes, wRes] = await Promise.all([
       Promise.all(healthCalls.flatMap(([name, endpoint, mapper]) =>
@@ -92,9 +96,17 @@ export async function GET(request: Request) {
     ])
     for (const [table, error] of writes) if (error) throw new Error(`${table}: ${error.message}`)
 
-    // Lift sets reference activities, so they're saved after them.
+    // Lift sets reference activities, so they're saved after them. Each
+    // strength workout's sets are replaced whole: when you rename sets in
+    // Garmin its exercise list changes shape, and patching rows by position
+    // left stale "Unknown" groups behind.
+    const strengthIds = activities.filter((a) => isLift(String(a.activity_type ?? ''))).map((a) => a.id)
+    if (strengthIds.length) {
+      const { error: delError } = await admin.from('lift_sets').delete().in('activity_id', strengthIds)
+      if (delError) throw new Error('lift_sets: ' + delError.message)
+    }
     if (liftSets.length) {
-      const { error } = await admin.from('lift_sets').upsert(liftSets, { onConflict: 'activity_id,set_index' })
+      const { error } = await admin.from('lift_sets').insert(liftSets)
       if (error) throw new Error('lift_sets: ' + error.message)
     }
     summary.activities = { status: actRes.status, rows: activities.length }
