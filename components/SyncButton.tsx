@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { showToast } from '@/lib/toast'
 
@@ -14,14 +14,20 @@ function relative(iso: string | null): string {
   return `Garmin synced ${Math.round(hours / 24)} d ago`
 }
 
-// Pulls the last 3 days from Garmin on demand, e.g. right after a workout,
-// instead of waiting for the 07:30 daily sync.
+const STALE_MS = 60 * 60_000 // auto-sync when the last sync is over an hour old
+const RETRY_MS = 10 * 60_000 // and not more than once every 10 minutes
+
+// Pulls the last 3 days from Garmin. Runs by itself when you open the app (or
+// come back to it) and the data is over an hour old; the button forces it.
 export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [last, setLast] = useState(lastSyncAt)
 
-  async function sync() {
+  const lastRef = useRef(lastSyncAt)
+  lastRef.current = last
+
+  const sync = useCallback(async (quiet = false) => {
     setBusy(true)
     try {
       const res = await fetch('/api/garmin/sync?days=3')
@@ -29,19 +35,34 @@ export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
       if (!res.ok || !body.ok) throw new Error(body.error ?? 'Garmin didn’t respond')
       setLast(new Date().toISOString())
       const acts = body.summary?.activities?.rows ?? 0
-      showToast('Garmin synced', 'success', `${acts} ${acts === 1 ? 'activity' : 'activities'} and ${body.healthDays} days of sleep and HRV checked.`)
+      if (!quiet) showToast('Garmin synced', 'success', `${acts} ${acts === 1 ? 'activity' : 'activities'} and ${body.healthDays} days of sleep and HRV checked.`)
       router.refresh()
     } catch (err) {
-      showToast('Garmin sync failed', 'error', `${(err as Error).message}. Try again in a minute.`)
+      if (!quiet) showToast('Garmin sync failed', 'error', `${(err as Error).message}. Try again in a minute.`)
     } finally {
       setBusy(false)
     }
-  }
+  }, [router])
+
+  useEffect(() => {
+    const maybeSync = () => {
+      if (document.visibilityState !== 'visible') return
+      const age = lastRef.current ? Date.now() - new Date(lastRef.current).getTime() : Infinity
+      let tried = 0
+      try { tried = Number(sessionStorage.getItem('autosync-at')) || 0 } catch {}
+      if (age < STALE_MS || Date.now() - tried < RETRY_MS) return
+      try { sessionStorage.setItem('autosync-at', String(Date.now())) } catch {}
+      sync(true)
+    }
+    maybeSync()
+    document.addEventListener('visibilitychange', maybeSync)
+    return () => document.removeEventListener('visibilitychange', maybeSync)
+  }, [sync])
 
   return (
     <div className="sync-row">
       <span className="muted">{busy ? 'Syncing with Garmin…' : relative(last)}</span>
-      <button type="button" className="chip" onClick={sync} disabled={busy} aria-label="Sync Garmin now">
+      <button type="button" className="chip" onClick={() => sync()} disabled={busy} aria-label="Sync Garmin now">
         {busy ? <span className="spinner" aria-hidden="true" /> : 'Sync now'}
       </button>
     </div>
