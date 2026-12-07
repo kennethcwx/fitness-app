@@ -6,12 +6,13 @@
 //   (e.g. "Meal saved" once the Diet screen has loaded).
 
 export type ToastTone = 'success' | 'error' | 'info'
-export type ToastMessage = { text: string; tone: ToastTone; detail?: string }
+export type ToastAction = { label: string; onClick: () => void }
+export type ToastMessage = { text: string; tone: ToastTone; detail?: string; action?: ToastAction }
 
 const KEY = 'fitness:flash'
 
-export function showToast(text: string, tone: ToastTone = 'success', detail?: string) {
-  window.dispatchEvent(new CustomEvent<ToastMessage>('fitness:toast', { detail: { text, tone, detail } }))
+export function showToast(text: string, tone: ToastTone = 'success', detail?: string, action?: ToastAction) {
+  window.dispatchEvent(new CustomEvent<ToastMessage>('fitness:toast', { detail: { text, tone, detail, action } }))
 }
 
 export function flashToast(text: string, tone: ToastTone = 'success', detail?: string) {

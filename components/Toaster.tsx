@@ -12,7 +12,7 @@ export function Toaster() {
   function show(t: ToastMessage) {
     setToast(t)
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => setToast(null), t.tone === 'error' ? 7000 : 4000)
+    timer.current = setTimeout(() => setToast(null), t.tone === 'error' ? 7000 : t.action ? 5000 : 4000)
   }
 
   useEffect(() => {
@@ -30,13 +30,18 @@ export function Toaster() {
   return (
     <div className="toast-region" role="status" aria-live="polite">
       {toast ? (
-        <button type="button" className={`toast ${toast.tone}`} onClick={() => setToast(null)} aria-label={`${toast.text}. Dismiss`}>
-          <span className="toast-icon" aria-hidden="true">{toast.tone === 'error' ? '!' : toast.tone === 'info' ? 'i' : '✓'}</span>
-          <span className="toast-body">
-            <span className="toast-text">{toast.text}</span>
-            {toast.detail ? <span className="toast-detail">{toast.detail}</span> : null}
-          </span>
-        </button>
+        <div className={`toast ${toast.tone}`} key={toast.text + (toast.detail ?? '')}>
+          <button type="button" className="toast-main" onClick={() => setToast(null)} aria-label={`${toast.text}. Dismiss`}>
+            <span className="toast-icon" aria-hidden="true">{toast.tone === 'error' ? '!' : toast.tone === 'info' ? 'i' : '✓'}</span>
+            <span className="toast-body">
+              <span className="toast-text">{toast.text}</span>
+              {toast.detail ? <span className="toast-detail">{toast.detail}</span> : null}
+            </span>
+          </button>
+          {toast.action ? (
+            <button type="button" className="toast-action" onClick={() => { toast.action!.onClick(); setToast(null) }}>{toast.action.label}</button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )

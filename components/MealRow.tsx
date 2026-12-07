@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { DeleteMeal } from '@/components/DeleteMeal'
 import { Collapse } from '@/components/Collapse'
 import { showToast } from '@/lib/toast'
+import { scheduleDelete } from '@/lib/pending-delete'
 import type { MealView } from '@/lib/diet'
 import { foodIcon } from '@/lib/food-icon'
 
@@ -12,11 +12,26 @@ function time(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 }
 
-export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean }) {
+export function MealRow({ meal, isToday, highlight = false }: { meal: MealView; isToday: boolean; highlight?: boolean }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [removed, setRemoved] = useState(false)
+  useEffect(() => {
+    if (highlight) document.getElementById(`meal-${meal.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [highlight, meal.id])
+
+  function remove() {
+    setRemoved(true)
+    setOpen(false)
+    const cancel = scheduleDelete(meal.id, async () => {
+      const res = await fetch(`/api/meals?id=${meal.id}`, { method: 'DELETE', keepalive: true }).catch(() => null)
+      if (!res?.ok) showToast(`${meal.title} wasn’t deleted. Try again.`, 'error')
+      router.refresh()
+    })
+    showToast(`Deleted ${meal.title}`, 'success', undefined, { label: 'Undo', onClick: () => { cancel(); setRemoved(false) } })
+  }
   const localTime = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .format(new Date(meal.eatenAt)).replace(', ', 'T')
   const [form, setForm] = useState({ title: meal.title, when: localTime, kcal: String(Math.round(meal.kcal)), protein_g: String(Math.round(meal.protein)), carbs_g: String(Math.round(meal.carbs)), fat_g: String(Math.round(meal.fat)) })
@@ -54,7 +69,7 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
       if (!res.ok) throw new Error(json.error)
       const left = json.day?.kcalLeft
       showToast(`Logged ${meal.title} for today${left != null ? ` · ${Math.max(0, left).toLocaleString('en-US')} kcal left` : ''}`, 'success')
-      router.push('/diet')
+      router.push(`/diet?new=${json.id ?? ''}`)
     } catch {
       showToast(`${meal.title} wasn’t logged. Try again.`, 'error')
       setBusy(false)
@@ -62,7 +77,8 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
   }
 
   return (
-    <li className={`meal ${open ? 'open' : ''}`}>
+    <li className={`meal${open ? ' open' : ''}${removed ? ' removed' : ''}${highlight ? ' meal-new' : ''}`} id={`meal-${meal.id}`}>
+      <Collapse open={!removed}>
       <button type="button" className="meal-main" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {meal.photoUrl
           ? <img src={meal.photoUrl} alt="" className="meal-thumb" />
@@ -121,10 +137,11 @@ export function MealRow({ meal, isToday }: { meal: MealView; isToday: boolean })
             {!isToday
               ? <button type="button" className="chip" onClick={logAgain} disabled={busy}>{busy ? 'Logging…' : 'Log again today'}</button>
               : <span className="sub meal-source">{meal.confidence ? `AI estimate · ${meal.confidence}` : 'Logged by you'}</span>}
-            <DeleteMeal id={meal.id} name={meal.title} />
+            <button type="button" className="chip danger" onClick={remove}>Delete</button>
           </div>
         </div>
       ) : null}
+      </Collapse>
       </Collapse>
     </li>
   )

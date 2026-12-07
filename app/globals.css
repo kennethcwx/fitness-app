@@ -697,3 +697,85 @@ html, body { overflow-x: clip; }
 button.text-link { background: none; border: 0; cursor: pointer; font: inherit; }
 
 .seg-switch:not(.live) a.on { background: var(--text); }
+
+/* ---------- Polish pass: headers, sections, readiness, fuel, empty, undo ---------- */
+.card-title { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.card-title-icon { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.card-title-icon.accent { background: color-mix(in srgb, var(--accent-bar) 18%, transparent); color: var(--accent-text); }
+.card-title-icon.alt { background: color-mix(in srgb, var(--alt) 18%, transparent); color: var(--alt); }
+.card-title-icon.recover { background: color-mix(in srgb, var(--recover) 18%, transparent); color: var(--recover); }
+.card-title-text { font: 600 14px var(--font-body); color: var(--text); }
+.card-title-meta { margin-left: auto; font: 500 12px var(--font-body); color: var(--muted); white-space: nowrap; }
+.card-title-link { color: inherit; text-decoration: none; display: block; }
+.card .card-title + .big { margin-top: 10px; }
+.big-of { color: var(--muted); font-size: .6em; }
+
+.section-label { margin: 10px 2px -2px; font: 600 13px var(--font-body); color: var(--muted); letter-spacing: 0; text-transform: none; }
+
+/* Readiness: a soft wash of the call's colour, flat, no gradient. */
+.hero.readiness.call-push { background: color-mix(in srgb, #C6F432 9%, var(--hero-bg)); }
+.hero.readiness.call-maintain { background: color-mix(in srgb, #5CC8FF 9%, var(--hero-bg)); }
+.hero.readiness.call-recover { background: color-mix(in srgb, #FF8A3D 9%, var(--hero-bg)); }
+.stat-row dt { display: flex; align-items: center; gap: 5px; }
+.stat-row dt svg { opacity: .8; }
+.hrv-week { align-items: flex-end; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.08); }
+.hrv-cols { display: flex; gap: 6px; }
+.hrv-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hrv-track { display: flex; align-items: flex-end; height: 40px; }
+.hrv-col .hrv-bar { width: 12px; border-radius: 4px 4px 2px 2px; }
+.hrv-day { font: 600 10px var(--font-body); color: var(--hero-sub); opacity: .7; }
+.hrv-col.last .hrv-day { opacity: 1; color: #F2F3F5; }
+
+/* Fuel on Today: ring + compact bars side by side. */
+.fuel-today { display: flex; flex-direction: column; gap: 14px; }
+.fuel-row { display: flex; align-items: center; gap: 16px; }
+.fuel-ring.sm { width: 96px; height: 96px; }
+.fuel-ring.sm .fuel-ring-num { font: 800 24px/1 var(--font-display); }
+.fuel-ring-num { font-variant-numeric: tabular-nums; }
+.fuel-bars { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.fuel-bars .bar-head { font-size: 13px; }
+.fuel-bars .bar-head span:last-child { font-size: 12px; }
+.fuel-today .fuel-sentence { margin: 0; font-size: 14px; color: var(--muted); }
+
+.weight-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.weight-row .big { margin-top: 0; }
+.weight-delta { font: 600 14px var(--font-body); color: var(--muted); margin-left: 8px; text-transform: none; }
+.weight-card .weight-spark { width: 110px; margin: 0; }
+.weight-card .sub { margin-top: 6px; }
+
+.habits-card { display: flex; flex-direction: column; gap: 12px; }
+.habits-card .habits { padding: 0; border: 0; background: none; }
+.habit-num { font: 800 28px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.habit-num.hot { color: var(--accent-text); }
+
+/* Empty states */
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 10px 8px 4px; }
+.empty-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 4px;
+  background: color-mix(in srgb, var(--accent-bar) 14%, transparent); color: var(--accent-text); }
+.empty-title { margin: 0; font: 600 15px var(--font-body); }
+.empty-body { margin: 0; font-size: 13px; color: var(--muted); max-width: 30ch; }
+.empty-action { margin-top: 8px; align-self: stretch; }
+
+/* Diet slot headers */
+.meal-slot { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--font-body); color: var(--muted); }
+
+/* Toast with an action (Undo) */
+.toast { padding: 0; cursor: default; align-items: stretch; }
+.toast-main { flex: 1; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toast-action { flex: none; padding: 0 16px; border: 0; border-left: 1px solid color-mix(in srgb, var(--bg) 20%, transparent); background: none;
+  color: var(--bg); font: 700 14px var(--font-body); cursor: pointer; }
+
+/* Deleted meals fold away; a newly saved meal glows once. */
+.meal.removed { border-top-color: transparent !important; }
+.meal.meal-new { animation: meal-new 2.2s var(--ease) .3s both; border-radius: 12px; }
+@keyframes meal-new { 0%, 35% { background: color-mix(in srgb, var(--accent-bar) 16%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-bar) 16%, transparent); } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+
+/* Consistent press feedback on tappable cards and rows */
+.card-link, .meal-main, .lift-toggle, .muscle-list button, .wd-cell { transition: transform .1s var(--ease), opacity .1s; }
+.card-link:active { transform: scale(.985); }
+
+@media (prefers-reduced-motion: reduce) { .meal.meal-new { animation: none; } .card-link:active { transform: none; } }
+
+.fuel-today .card-actions { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0; }
+.fuel-today .card-actions .text-link { min-height: 44px; display: inline-flex; align-items: center; }

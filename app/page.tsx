@@ -7,6 +7,10 @@ import { PageHeader } from '@/components/PageHeader'
 import { Reveal } from '@/components/Reveal'
 import { Sparkline } from '@/components/Sparkline'
 import { CountUpNumber } from '@/components/CountUp'
+import { CardHead } from '@/components/CardHead'
+import { EmptyState } from '@/components/EmptyState'
+import { Ring } from '@/components/Ring'
+import { CalendarCheck, Dumbbell, Flame, Footprints, Gauge, HeartPulse, Moon, UtensilsCrossed, Weight } from 'lucide-react'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
@@ -43,6 +47,7 @@ function dayWord(n: number): string {
 }
 
 function Bar({ label, value, target, unit, tone }: { label: string; value: number; target: number | null; unit: string; tone: 'p' | 'c' | 'f' }) {
+  // Compact: name and grams on one line above a thin bar.
   const ratio = target ? value / target : 0
   const over = ratio > 1.05
   return (
@@ -60,19 +65,25 @@ function Bar({ label, value, target, unit, tone }: { label: string; value: numbe
 }
 
 // Last 7 nights of HRV: bar height is the reading, colour says where it sat
-// against your normal range.
+// against your normal range. Day letters underneath; tonight's bar is brightest.
 function HrvWeek({ nights }: { nights: { date: string; hrv: number | null; low: number | null; high: number | null }[] }) {
   const vals = nights.map((n) => n.hrv).filter((v): v is number => v != null)
   if (vals.length < 2) return null
   const max = Math.max(...vals), min = Math.min(...vals) * 0.8
+  const letter = (d: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'narrow' }).format(new Date(d + 'T00:00:00Z'))
   return (
     <div className="hrv-week" aria-label={`HRV last 7 nights: ${nights.map((n) => n.hrv ?? 'no reading').join(', ')}`}>
       <span className="hrv-week-label">HRV, last 7 nights</span>
-      <div className="hrv-bars">
+      <div className="hrv-cols">
         {nights.map((n, i) => {
           const tone = n.hrv == null ? 'none' : n.low != null && n.hrv < n.low ? 'below' : n.high != null && n.hrv > n.high ? 'above' : 'in'
-          const h = n.hrv == null ? 8 : 20 + ((n.hrv - min) / (max - min || 1)) * 80
-          return <span key={n.date} className={`hrv-bar ${tone}${i === nights.length - 1 ? ' last' : ''}`} style={{ height: `${h}%` }} />
+          const h = n.hrv == null ? 6 : 24 + ((n.hrv - min) / (max - min || 1)) * 76
+          return (
+            <div key={n.date} className={`hrv-col${i === nights.length - 1 ? ' last' : ''}`}>
+              <span className="hrv-track"><span className={`hrv-bar ${tone}`} style={{ height: `${h}%` }} /></span>
+              <span className="hrv-day">{letter(n.date)}</span>
+            </div>
+          )
         })}
       </div>
     </div>
@@ -100,12 +111,15 @@ export default async function TodayPage() {
   const weighDays = t.lastWeighInAt ? daysBetween(t.lastWeighInAt, t.date) : null
   const liftDays = lift ? 0 : t.lastLift ? daysBetween(t.lastLift.start_time, t.date) : null
 
+  const kcalLeft = t.targets.kcal != null ? Math.round(t.targets.kcal - t.eaten.kcal) : null
+  const today = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t.date + 'T00:00:00Z'))
+
   return (
     <main className="screen">
-      <PageHeader title="Today" meta={new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t.date + 'T00:00:00Z'))} />
+      <PageHeader title="Today" meta={today} />
       <SyncButton lastSyncAt={t.lastSyncAt} />
 
-      <section className="hero readiness" aria-label="Readiness">
+      <section className={`hero readiness call-${t.readiness?.call ?? 'none'}`} aria-label="Readiness">
         <div className="label">Readiness</div>
         {t.readiness ? (
           <>
@@ -113,15 +127,15 @@ export default async function TodayPage() {
             <p className="hero-advice">{advice(t.readiness.call, t.readiness.reason, lift ? null : t.nextLift?.name ?? null)}</p>
             <dl className="stat-row">
               <div>
-                <dt>Sleep</dt>
+                <dt><Moon size={13} aria-hidden="true" /> Sleep</dt>
                 <dd>{t.readiness.sleepSeconds ? hours(t.readiness.sleepSeconds) : '–'}</dd>
               </div>
               <div>
-                <dt>Sleep score</dt>
+                <dt><Gauge size={13} aria-hidden="true" /> Sleep score</dt>
                 <dd>{t.readiness.score != null ? <CountUpNumber value={t.readiness.score} storageKey="sleep-score" /> : '–'}</dd>
               </div>
               <div>
-                <dt>HRV</dt>
+                <dt><HeartPulse size={13} aria-hidden="true" /> HRV</dt>
                 <dd>
                   {t.readiness.hrv != null ? <><CountUpNumber value={Number(t.readiness.hrv)} storageKey="hrv" /><span className="dd-unit"> ms</span></> : '–'}
                   {t.readiness.hrvStatus ? (
@@ -135,69 +149,87 @@ export default async function TodayPage() {
             <HrvWeek nights={t.hrvWeek} />
           </>
         ) : (
-          <p className="hero-advice">No HRV reading for last night yet. Wear your watch to bed, then tap Sync now in the morning.</p>
+          <p className="hero-advice">No HRV reading for last night yet. Wear your watch to bed, and it syncs when you open the app.</p>
         )}
       </section>
 
+      <h2 className="section-label">Training</h2>
       <div className="grid-2">
         <Link href="/train" className="card card-link">
-          <div className="label" style={{ color: 'var(--alt)' }}>Runs this week</div>
-          <div className="big">{t.runsThisWeek} of {t.runsTarget}</div>
+          <CardHead icon={Footprints} title="Runs" tone="alt" meta="this week" />
+          <div className="big">{t.runsThisWeek}<span className="big-of"> / {t.runsTarget}</span></div>
           <div className="sub">
             {run ? `Today ${((run.distance_m ?? 0) / 1000).toFixed(1)} km ${pace(run.avg_pace_s_per_km) ?? ''}`
               : t.runsThisWeek >= t.runsTarget ? 'Weekly target done' : 'No run today'}
           </div>
         </Link>
         <Link href="/train" className="card card-link">
-          <div className="label" style={{ color: 'var(--accent-text)' }}>Last lift</div>
+          <CardHead icon={Dumbbell} title="Lifting" tone="accent" />
           <div className="big">{liftDays == null ? 'None yet' : dayWord(liftDays)}</div>
-          <div className="sub">{lift ? 'Done today' : t.nextLift ? `Next up: ${t.nextLift.name.toLowerCase()} day` : 'See suggested session'}</div>
+          <div className="sub">{lift ? 'Done today' : t.nextLift ? `Next up: ${t.nextLift.name.toLowerCase()}` : 'See suggested session'}</div>
         </Link>
       </div>
 
-      <Reveal className="card stack" aria-label="Food today">
-        <Link href="/diet" className="card-head fuel-head">
-          <span className="display" style={{ fontSize: 20 }}>Fuel · {DAY_LABEL[t.dayType]} <span className="chev" aria-hidden="true">›</span></span>
-          <span className="mono" style={{ fontSize: 12 }}>
-            <CountUpNumber value={Math.round(t.eaten.kcal)} storageKey="kcal-today" />{t.targets.kcal ? ` / ${fmt(t.targets.kcal)}` : ''} kcal
-          </span>
+      <h2 className="section-label">Fuel</h2>
+      <Reveal className="card fuel-today" aria-label="Food today">
+        <Link href="/diet" className="card-title-link">
+          <CardHead icon={Flame} title={DAY_LABEL[t.dayType]} meta={<>Diet <span aria-hidden="true">›</span></>} />
         </Link>
-        <p className="fuel-sentence">{fuelSentence(t.eaten, t.targets)}</p>
-        <Bar label="Protein" value={t.eaten.protein_g} target={t.targets.protein_g} unit="g" tone="p" />
-        <Bar label="Carbs" value={t.eaten.carbs_g} target={t.targets.carbs_g} unit="g" tone="c" />
-        <Bar label="Fat" value={t.eaten.fat_g} target={t.targets.fat_g} unit="g" tone="f" />
-        <div className="card-actions">
-          <Link href="/log" className="chip">Log a meal</Link>
-          <Link href="/diet" className="text-link">
-            {t.dayTypeSource === 'guess' ? 'Training later? Change day type' : 'Change day type'}
-          </Link>
-        </div>
+        {t.eaten.kcal === 0 ? (
+          <EmptyState icon={UtensilsCrossed} title="Nothing logged yet today"
+            body={t.targets.protein_g ? `Aim for ${fmt(t.targets.protein_g)} g protein across your meals.` : undefined}
+            action={{ label: 'Log first meal', href: '/log' }} />
+        ) : (
+          <>
+            <div className="fuel-row">
+              <div className="fuel-ring sm">
+                <Ring value={t.eaten.kcal} target={t.targets.kcal} size={96} stroke={9} />
+                <div className="fuel-ring-text">
+                  <span className="fuel-ring-num"><CountUpNumber value={Math.abs(kcalLeft ?? Math.round(t.eaten.kcal))} storageKey="kcal-left" /></span>
+                  <span className="fuel-ring-label">{kcalLeft == null ? 'kcal' : kcalLeft >= 0 ? 'kcal left' : 'kcal over'}</span>
+                </div>
+              </div>
+              <div className="fuel-bars">
+                <Bar label="Protein" value={t.eaten.protein_g} target={t.targets.protein_g} unit="g" tone="p" />
+                <Bar label="Carbs" value={t.eaten.carbs_g} target={t.targets.carbs_g} unit="g" tone="c" />
+                <Bar label="Fat" value={t.eaten.fat_g} target={t.targets.fat_g} unit="g" tone="f" />
+              </div>
+            </div>
+            <p className="fuel-sentence">{fuelSentence(t.eaten, t.targets)}</p>
+            <div className="card-actions">
+              <Link href="/log" className="chip">Log a meal</Link>
+              <Link href="/diet" className="text-link">Change day type</Link>
+            </div>
+          </>
+        )}
       </Reveal>
 
-      <section className="card habits" aria-label="Habits">
-        <div><span className="habit-num mono">{t.habits.logStreak}</span><span className="habit-label">day{t.habits.logStreak === 1 ? '' : 's'} logging in a row</span></div>
-        <div><span className="habit-num mono">{t.habits.proteinDays}<span className="habit-of">/7</span></span><span className="habit-label">days protein hit</span></div>
-        <div><span className="habit-num mono">{t.habits.weighDays}<span className="habit-of">/7</span></span><span className="habit-label">days weighed in</span></div>
-      </section>
-
-      <Link href="/trends" className="card card-link" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <div>
-          <div className="label">Weight, 7-day average</div>
-          <div className="sub">
-            {weighDays == null ? 'No weigh-ins yet'
-              : `Weighed in ${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? `. In your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : `. Outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
+      <h2 className="section-label">Body &amp; habits</h2>
+      <Link href="/trends" className="card card-link weight-card">
+        <CardHead icon={Weight} title="Weight" meta="7-day average" />
+        <div className="weight-row">
+          <div className="big">
+            {t.weight7d != null ? <>{t.weight7d.toFixed(1)}<span className="unit-lc"> kg</span></> : '–'}
+            {weightDelta != null && Math.abs(weightDelta) >= 0.05 ? (
+              <span className="weight-delta">{weightDelta < 0 ? '↓' : '↑'}{Math.abs(weightDelta).toFixed(1)}</span>
+            ) : null}
           </div>
+          <div className="weight-spark" aria-hidden="true"><Sparkline values={t.weightTrend} label="Weight, 7-day average, last 3 weeks" width={110} height={32} /></div>
         </div>
-        <div className="weight-spark" aria-hidden="true"><Sparkline values={t.weightTrend} label="Weight, 7-day average, last 3 weeks" width={90} height={28} /></div>
-        <div className="display" style={{ fontSize: 26, whiteSpace: 'nowrap' }}>
-          {t.weight7d != null ? <>{t.weight7d.toFixed(1)}<span className="unit-lc"> kg</span></> : '–'}
-          {weightDelta != null && Math.abs(weightDelta) >= 0.05 ? (
-            <span style={{ fontSize: 16, color: 'var(--muted)', marginLeft: 6 }}>
-              {weightDelta < 0 ? '↓' : '↑'}{Math.abs(weightDelta).toFixed(1)}
-            </span>
-          ) : null}
+        <div className="sub">
+          {weighDays == null ? 'No weigh-ins yet'
+            : `Weighed in ${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? ` · in your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : ` · outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
         </div>
       </Link>
+
+      <section className="card habits-card" aria-label="Habits">
+        <CardHead icon={CalendarCheck} title="This week" />
+        <div className="habits">
+          <div><span className={`habit-num${t.habits.logStreak >= 3 ? ' hot' : ''}`}><CountUpNumber value={t.habits.logStreak} storageKey="streak" /></span><span className="habit-label">day{t.habits.logStreak === 1 ? '' : 's'} logging in a row</span></div>
+          <div><span className="habit-num">{t.habits.proteinDays}<span className="habit-of">/7</span></span><span className="habit-label">days protein hit</span></div>
+          <div><span className="habit-num">{t.habits.weighDays}<span className="habit-of">/7</span></span><span className="habit-label">days weighed in</span></div>
+        </div>
+      </section>
     </main>
   )
 }

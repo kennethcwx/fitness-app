@@ -6,6 +6,10 @@ import { MealRow } from '@/components/MealRow'
 import { Reveal } from '@/components/Reveal'
 import { Ring } from '@/components/Ring'
 import { WeekStrip } from '@/components/WeekStrip'
+import { EmptyState } from '@/components/EmptyState'
+import { Cookie, Moon, Sun, Sunrise, UtensilsCrossed } from 'lucide-react'
+
+const SLOT_ICON = { Breakfast: Sunrise, Lunch: Sun, Snacks: Cookie, Dinner: Moon } as const
 import { DayTypeSwitch } from '@/components/DayTypeSwitch'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
@@ -26,7 +30,7 @@ function MacroBar({ name, value, target, unit = 'g', tone }: { name: string; val
   )
 }
 
-export function DietView({ day }: { day: Awaited<ReturnType<typeof getDietDay>> }) {
+export function DietView({ day, newId = null }: { day: Awaited<ReturnType<typeof getDietDay>>; newId?: string | null }) {
   const { date, today } = day
   const { totals, targets: t } = day
   const isToday = date === today
@@ -76,19 +80,20 @@ export function DietView({ day }: { day: Awaited<ReturnType<typeof getDietDay>> 
       </Reveal>
 
       {day.meals.length === 0 ? (
-        <section className="card empty-day">
-          <p className="section-title" style={{ margin: 0 }}>{isToday ? 'Nothing logged yet' : 'Nothing logged this day'}</p>
-          <p className="muted">{isToday ? 'Snap your next plate or type what you ate. It takes about ten seconds.' : 'If you remember what you ate, you can still add it to this day.'}</p>
+        <section className="card">
+          <EmptyState icon={UtensilsCrossed}
+            title={isToday ? 'Nothing logged yet today' : 'Nothing logged this day'}
+            body={isToday ? 'Snap your plate or type what you ate. It takes about ten seconds.' : 'If you remember what you ate, you can still add it to this day.'} />
         </section>
       ) : (
         [...groups.entries()].map(([slot, meals]) => (
           <section key={slot} className="meal-group" aria-label={slot}>
             <div className="meal-group-head">
-              <span className="label">{slot}</span>
+              <span className="meal-slot">{(() => { const I = SLOT_ICON[slot as keyof typeof SLOT_ICON]; return <I size={14} aria-hidden="true" /> })()}{slot}</span>
               <span className="mono sub" style={{ margin: 0 }}>{fmt(meals.reduce((a, m) => a + m.kcal, 0))} kcal</span>
             </div>
             <ul className="card meal-list">
-              {meals.map((m) => <MealRow key={m.id} meal={m} isToday={isToday} />)}
+              {meals.map((m) => <MealRow key={m.id} meal={m} isToday={isToday} highlight={m.id === newId} />)}
             </ul>
           </section>
         ))

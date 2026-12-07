@@ -171,7 +171,7 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(body.error ?? 'The meal wasn’t saved. Try again.'); setStep('review'); return }
       flashToast(`Saved ${body.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
-      router.push(date ? `/diet?date=${date}` : '/diet')
+      router.push(`/diet?${date ? `date=${date}&` : ''}new=${body.id ?? ''}`)
       router.refresh()
     } catch {
       setError('No connection to the app. Your meal is still here, so try Save again.')
@@ -190,7 +190,7 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
       flashToast(`Logged ${m.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
-      router.push(date ? `/diet?date=${date}` : '/diet')
+      router.push(`/diet?${date ? `date=${date}&` : ''}new=${body.id ?? ''}`)
       router.refresh()
     } catch {
       setError('No connection to the app. Try again.')
