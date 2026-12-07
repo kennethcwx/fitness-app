@@ -1,7 +1,25 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "crons": [
-    { "path": "/api/garmin/sync", "schedule": "30 23 * * *" }
-  ]
+    {
+      "path": "/api/garmin/sync",
+      "schedule": "30 23 * * *"
+    }
+  ],
+  "functions": {
+    "app/api/garmin/sync/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    },
+    "app/api/garmin/probe/route.ts": {
+      "regions": [
+        "iad1"
+      ]
+    }
+  },
+  "$comment": "Garmin routes run in iad1: since 4 Dec 2026 Garmin's token service returns 500 to AWS Asia regions such as sin1."
 }
