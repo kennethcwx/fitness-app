@@ -17,9 +17,15 @@ function parseNumber(v: unknown): number | null {
   return match ? Number(match[0]) : null
 }
 
-function parseDate(v: unknown): string {
-  const d = v ? new Date(String(v)) : new Date()
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString()
+// Returns an ISO string, or null when the Shortcut sent a date we can't read
+// (e.g. "7 Dec 2026 at 8:12 AM" with no time zone). Saving that as "now"
+// would put a past reading on the wrong day, so the request is refused instead.
+function parseDate(v: unknown): string | null {
+  if (v == null || v === '') return new Date().toISOString()
+  const text = String(v).trim()
+  if (!/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(text)) return null
+  const d = new Date(text)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
 export async function POST(request: Request) {
@@ -52,8 +58,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `weight_kg ${weight} looks wrong` }, { status: 400 })
   }
 
+  const measuredAt = parseDate(body.measured_at)
+  if (!measuredAt) {
+    return NextResponse.json({
+      error: 'measured_at must be an ISO 8601 date, like 2026-12-07T08:12:00+08:00',
+      received: { measured_at: String(body.measured_at).slice(0, 60) },
+    }, { status: 400 })
+  }
+
   const row = {
-    measured_at: parseDate(body.measured_at),
+    measured_at: measuredAt,
     source: String(body.source ?? 'xiaomi'),
     weight_kg: weight,
     body_fat_pct: fat,
@@ -61,16 +75,17 @@ export async function POST(request: Request) {
   }
   const admin = createAdminClient()
 
-  // Without a timestamp from the Shortcut, the same scale reading would be
-  // saved again on every run. Skip it if the latest reading from this source
-  // in the last 20 hours has the same weight and body fat.
-  if (!body.measured_at) {
-    const since = new Date(Date.now() - 20 * 3600 * 1000).toISOString()
-    const { data: last } = await admin.from('body_measurements')
-      .select('weight_kg,body_fat_pct').eq('source', row.source).gte('measured_at', since)
-      .order('measured_at', { ascending: false }).limit(1).maybeSingle()
-    const same = (a: unknown, b: number | null) => (a == null && b == null) || (a != null && b != null && Math.abs(Number(a) - b) < 0.05)
-    if (last && same(last.weight_kg, weight) && same(last.body_fat_pct, fat)) {
+  // Skip a reading we already have: same source, same weight and body fat,
+  // within 20 hours either side. This also stops a backfill from re-adding a
+  // reading the daily Shortcut saved earlier with its run time as the date.
+  {
+    const t = new Date(row.measured_at).getTime()
+    const { data: nearby } = await admin.from('body_measurements')
+      .select('weight_kg,body_fat_pct').eq('source', row.source)
+      .gte('measured_at', new Date(t - 20 * 3600 * 1000).toISOString())
+      .lte('measured_at', new Date(t + 20 * 3600 * 1000).toISOString())
+    const same = (a: unknown, b: number | null) => b == null || (a != null && Math.abs(Number(a) - b) < 0.05)
+    if ((nearby ?? []).some(r => same(r.weight_kg, weight) && same(r.body_fat_pct, fat))) {
       return NextResponse.json({ ok: true, duplicate: true, saved: null })
     }
   }
