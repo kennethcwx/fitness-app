@@ -70,6 +70,28 @@ export async function POST(request: Request) {
     }
   }
 
+  // The Shortcut sends weight and body fat as separate samples. Apple Health
+  // can stamp them a few seconds apart, so a reading within 2 minutes of an
+  // existing one from the same source is the same weigh-in: fill in its gaps.
+  if (body.measured_at) {
+    const t = new Date(row.measured_at).getTime()
+    const { data: near } = await admin.from('body_measurements')
+      .select('id,weight_kg,body_fat_pct,bmi').eq('source', row.source)
+      .gte('measured_at', new Date(t - 120_000).toISOString())
+      .lte('measured_at', new Date(t + 120_000).toISOString())
+      .limit(1).maybeSingle()
+    if (near) {
+      const patch: Record<string, number> = {}
+      if (weight != null && near.weight_kg == null) patch.weight_kg = weight
+      if (fat != null && near.body_fat_pct == null) patch.body_fat_pct = fat
+      if (bmi != null && near.bmi == null) patch.bmi = bmi
+      if (!Object.keys(patch).length) return NextResponse.json({ ok: true, duplicate: true, saved: null })
+      const { error } = await admin.from('body_measurements').update(patch).eq('id', near.id)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ ok: true, merged: patch })
+    }
+  }
+
   const { error } = await admin
     .from('body_measurements')
     .upsert(row, { onConflict: 'source,measured_at', ignoreDuplicates: true })

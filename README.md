@@ -69,25 +69,20 @@ First, in the Xiaomi app (Mi Fitness / Xiaomi Home / Zepp Life), turn on sync to
 
 Then in the **Shortcuts** app, create a shortcut named **Send weigh-in**:
 
-1. **Find Health Samples** → Type: **Weight** → Sort by: Start Date, Latest First → Limit: 1
-2. **Get Details of Health Sample** → **Value** (rename variable: `Weight`)
-3. **Get Details of Health Sample** (from step 1) → **Start Date**
-4. **Format Date** → Date Format: **ISO 8601**, Include Time: on (rename: `MeasuredAt`)
-5. **Find Health Samples** → Type: **Body Fat Percentage** → Latest First → Limit: 1
-6. **Get Details of Health Sample** → **Value** (rename: `BodyFat`)
-7. **Get Contents of URL**
-   - URL: `https://YOUR-APP.vercel.app/api/ingest/body`
-   - Method: **POST**
-   - Headers: `Authorization` = `Bearer YOUR_INGEST_SECRET`
-   - Request Body: **JSON**
-     - `weight_kg` (Text) = `Weight`
-     - `body_fat_pct` (Text) = `BodyFat`
-     - `measured_at` (Text) = `MeasuredAt`
-8. (Optional) **Show Result** while testing, then remove it.
+It sends every weight and body fat reading from the last 3 days, one request each. The app merges a weight and a body fat reading taken at the same time into one weigh-in, and ignores readings it already has, so missed days catch up and re-runs are harmless.
 
-Run it once by hand and check that it returns `"ok": true`.
+**Weight loop**
+1. **Find Health Samples** → Type: **Weight** → add filter **Start Date is in the last 3 days** → add filter **Source is Mi Fitness** (or your scale app) → Sort: Start Date, Oldest First
+2. **Repeat with Each** (item from step 1), inside:
+   1. **Get Details of Health Sample** → **Start Date** → **Format Date** → **ISO 8601**, Include Time on (rename: `MeasuredAt`)
+   2. **Get Details of Health Sample** (Repeat Item) → **Value** (rename: `Weight`)
+   3. **Get Contents of URL** → `https://YOUR-APP.vercel.app/api/ingest/body`, **POST**, header `Authorization` = `Bearer YOUR_INGEST_SECRET`, JSON body: `weight_kg` (Text) = `Weight`, `measured_at` (Text) = `MeasuredAt`
 
-**Automate it:** Shortcuts → **Automation → New Automation → Time of Day** → e.g. 9:00 daily → **Run Immediately** → choose **Send weigh-in**. Sending the same reading twice is ignored, so running it daily is safe even if you didn't weigh in.
+**Body fat loop**: duplicate both actions above and change Type to **Body Fat Percentage**, the variable to `BodyFat`, and the JSON key to `body_fat_pct`.
+
+Run it once by hand and check each request returns `"ok": true`.
+
+**Automate it:** Shortcuts → **Automation → New → App** → choose the scale app → **Is Closed** (untick Is Opened) → **Run Immediately** → **Send weigh-in**. The scale app writes to Apple Health while it's open, and the phone is unlocked when you close it. That matters: Health data can't be read while the phone is locked, which is why a fixed-time automation can fail silently.
 
 ## Local development
 
