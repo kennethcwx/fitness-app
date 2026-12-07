@@ -30,7 +30,10 @@ export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
   const sync = useCallback(async (quiet = false) => {
     setBusy(true)
     try {
-      const res = await fetch('/api/garmin/sync?days=3')
+      // Reach back to the last good sync (3 to 30 days), so a missed stretch backfills.
+      const since = lastRef.current ? (Date.now() - new Date(lastRef.current).getTime()) / 86_400_000 : 30
+      const days = Math.min(30, Math.max(3, Math.ceil(since) + 1))
+      const res = await fetch(`/api/garmin/sync?days=${days}`)
       const body = await res.json().catch(() => ({}))
       if (!res.ok || !body.ok) throw new Error(body.error ?? 'Garmin didn’t respond')
       setLast(new Date().toISOString())
