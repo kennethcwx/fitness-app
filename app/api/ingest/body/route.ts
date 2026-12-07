@@ -41,7 +41,12 @@ export async function POST(request: Request) {
   const bmi = parseNumber(body.bmi)
 
   if (weight == null && fat == null) {
-    return NextResponse.json({ error: 'Need weight_kg or body_fat_pct' }, { status: 400 })
+    // Echo what arrived so a broken Shortcut is easy to diagnose.
+    const got = (v: unknown) => (v == null || v === '' ? 'nothing' : JSON.stringify(v).slice(0, 60))
+    return NextResponse.json({
+      error: 'Need weight_kg or body_fat_pct',
+      received: { weight_kg: got(body.weight_kg), body_fat_pct: got(body.body_fat_pct) },
+    }, { status: 400 })
   }
   if (weight != null && (weight < 30 || weight > 200)) {
     return NextResponse.json({ error: `weight_kg ${weight} looks wrong` }, { status: 400 })
