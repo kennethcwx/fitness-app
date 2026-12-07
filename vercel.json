@@ -20,6 +20,5 @@
         "iad1"
       ]
     }
-  },
-  "$comment": "Garmin routes run in iad1: since 4 Dec 2026 Garmin's token service returns 500 to AWS Asia regions such as sin1."
+  }
 }
