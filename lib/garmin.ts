@@ -19,7 +19,12 @@ export async function getGarminToken(): Promise<string> {
     cache: 'no-store',
   })
   const text = await res.text()
-  if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 300)}`)
+  if (!res.ok) {
+    if (res.status === 500 && !text.trim()) {
+      throw new Error('Garmin refused the sign-in from this server (500, empty reply). This is Garmin blocking some cloud networks, not your key')
+    }
+    throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 300)}`)
+  }
   let body: Record<string, unknown> = {}
   try { body = JSON.parse(text) } catch { /* plain-text token */ }
   const token = String(body.access_token ?? body.accessToken ?? body.token ?? text).trim()

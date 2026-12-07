@@ -4,6 +4,10 @@ import { isOwnerSession } from '@/lib/auth'
 import { garminGet } from '@/lib/garmin'
 
 export const dynamic = 'force-dynamic'
+// Since 4 Dec 2026 Garmin's token service answers 500 (empty body) to some
+// cloud networks, including AWS Asia regions like Vercel's sin1. US East still
+// works, so Garmin calls run there; the rest of the app stays in Singapore.
+export const preferredRegion = 'iad1'
 
 // Try any Garmin Personal API path. Signed-in owner only. Every query
 // parameter except `path` is passed through to Garmin.
