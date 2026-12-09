@@ -13,17 +13,37 @@ let cached: { token: string; expiresAt: number } | null = null
 
 export async function getGarminToken(): Promise<string> {
   if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { Authorization: `ApiKey ${env.garminApiKey()}` },
-    cache: 'no-store',
-  })
-  const text = await res.text()
+  // Garmin's sign-in server sometimes times out (502/503/504 with an HTML
+  // error page). Those usually clear within seconds, so retry twice.
+  let res: Response | null = null
+  let text = ''
+  for (const wait of [0, 2000, 5000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait))
+    try {
+      res = await fetch(TOKEN_URL, {
+        method: 'POST',
+        headers: { Authorization: `ApiKey ${env.garminApiKey()}` },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      })
+      text = await res.text()
+    } catch {
+      res = null // network error or our own timeout: retry
+      continue
+    }
+    if (![502, 503, 504].includes(res.status)) break
+  }
+  if (!res) throw new Error("Garmin's sign-in server didn't answer. It's busy on Garmin's side")
   if (!res.ok) {
     if (res.status === 500 && !text.trim()) {
       throw new Error('Garmin refused the sign-in from this server (500, empty reply). This is Garmin blocking some cloud networks, not your key')
     }
-    throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 300)}`)
+    if ([502, 503, 504].includes(res.status)) {
+      throw new Error(`Garmin's sign-in server is busy (${res.status}). This is on Garmin's side, not the app`)
+    }
+    // Never show a raw HTML error page in the app.
+    const detail = /^\s*</.test(text) ? 'Garmin sent an error page' : text.slice(0, 200)
+    throw new Error(`Garmin sign-in failed (${res.status}): ${detail}`)
   }
   let body: Record<string, unknown> = {}
   try { body = JSON.parse(text) } catch { /* plain-text token */ }
