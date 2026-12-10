@@ -1,10 +1,10 @@
+import { ProgressBar, ProgressRing, GoalCheck } from '@/components/Progress'
 import { PageHeader } from '@/components/PageHeader'
 import Link from 'next/link'
 import { addDays } from '@/lib/dates'
 import { mealSlot, type getDietDay, type MealView } from '@/lib/diet'
 import { MealRow } from '@/components/MealRow'
 import { Reveal } from '@/components/Reveal'
-import { Ring } from '@/components/Ring'
 import { WeekStrip } from '@/components/WeekStrip'
 import { EmptyState } from '@/components/EmptyState'
 import { Cookie, Moon, Sun, Sunrise, UtensilsCrossed } from 'lucide-react'
@@ -24,8 +24,10 @@ function MacroBar({ name, value, target, unit = 'g', tone }: { name: string; val
   const over = target != null && value > target * 1.05
   return (
     <div className="bar-row">
-      <div className="bar-head"><span><i className={`dot ${tone}`} /> {name}</span><span className={over ? 'over' : ''}>{fmt(value)}{target ? ` / ${fmt(target)}` : ''} {unit}</span></div>
-      <div className={`bar grow ${tone}${over ? ' over' : ''}`}><span style={{ width: `${target ? Math.min(100, (value / target) * 100) : 0}%` }} /></div>
+      <div className="bar-head"><span><i className={`dot ${tone}`} /> {name}</span><span className={over ? 'over' : ''}>
+        {tone === 'p' ? <GoalCheck storageKey="diet-p" value={value} target={target} /> : null}
+        {fmt(value)}{target ? ` / ${fmt(target)}` : ''} {unit}</span></div>
+      <ProgressBar storageKey={`diet-${tone}`} label={name} value={value} target={target} tone={tone} over={over} />
     </div>
   )
 }
@@ -52,7 +54,7 @@ export function DietView({ day, newId = null }: { day: Awaited<ReturnType<typeof
       <Reveal className="card fuel-card" aria-label="Day totals">
         <div className="fuel-top">
           <div className="fuel-ring">
-            <Ring value={totals.kcal} target={t.kcal} size={112} stroke={10} />
+            <ProgressRing storageKey="diet-kcal" value={totals.kcal} target={t.kcal} size={112} stroke={10} />
             <div className="fuel-ring-text">
               <span className="fuel-ring-num mono">{left != null ? fmt(Math.abs(left)) : fmt(totals.kcal)}</span>
               <span className="fuel-ring-label">{left == null ? 'kcal' : left >= 0 ? 'kcal left' : 'kcal over'}</span>

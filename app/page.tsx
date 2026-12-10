@@ -7,9 +7,9 @@ import { PageHeader } from '@/components/PageHeader'
 import { Reveal } from '@/components/Reveal'
 import { Sparkline } from '@/components/Sparkline'
 import { CountUpNumber } from '@/components/CountUp'
+import { ProgressBar, ProgressRing, GoalCheck, NewTag } from '@/components/Progress'
 import { CardHead } from '@/components/CardHead'
 import { EmptyState } from '@/components/EmptyState'
-import { Ring } from '@/components/Ring'
 import { CalendarCheck, Dumbbell, Flame, Footprints, Gauge, HeartPulse, Moon, UtensilsCrossed, Weight } from 'lucide-react'
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
@@ -54,12 +54,12 @@ function Bar({ label, value, target, unit, tone }: { label: string; value: numbe
     <div className="bar-row">
       <div className="bar-head">
         <span><i className={`dot ${tone}`} /> {label}</span>
-        <span className={over ? 'over' : undefined}>{Math.round(value)}{target ? ` / ${Math.round(target)}` : ''} {unit}</span>
+        <span className={over ? 'over' : undefined}>
+          {tone === 'p' ? <GoalCheck storageKey="today-p" value={value} target={target} /> : null}
+          {Math.round(value)}{target ? ` / ${Math.round(target)}` : ''} {unit}
+        </span>
       </div>
-      <div className={`bar grow ${tone}${over ? ' over' : ''}`} role="progressbar" aria-label={label}
-        aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={target ? Math.round(target) : undefined}>
-        <span style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }} />
-      </div>
+      <ProgressBar storageKey={`today-${tone}`} label={label} value={value} target={target} tone={tone} over={over} />
     </div>
   )
 }
@@ -131,7 +131,10 @@ export default async function TodayPage() {
           <>
             {trained ? (
               <>
-                <div className="hero-call done">DONE TODAY</div>
+                <div className="hero-call done">
+                  <svg className="done-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5" pathLength={1} /></svg>
+                  DONE TODAY
+                </div>
                 <p className="hero-advice">{doneAdvice}</p>
               </>
             ) : (
@@ -198,7 +201,7 @@ export default async function TodayPage() {
           <>
             <div className="fuel-row">
               <div className="fuel-ring sm">
-                <Ring value={t.eaten.kcal} target={t.targets.kcal} size={96} stroke={9} />
+                <ProgressRing storageKey="today-kcal" value={t.eaten.kcal} target={t.targets.kcal} size={96} stroke={9} />
                 <div className="fuel-ring-text">
                   <span className="fuel-ring-num"><CountUpNumber value={Math.abs(kcalLeft ?? Math.round(t.eaten.kcal))} storageKey="kcal-left" /></span>
                   <span className="fuel-ring-label">{kcalLeft == null ? 'kcal' : kcalLeft >= 0 ? 'kcal left' : 'kcal over'}</span>
@@ -221,7 +224,7 @@ export default async function TodayPage() {
 
       <h2 className="section-label">Body &amp; habits</h2>
       <Link href="/body" className="card card-link weight-card">
-        <CardHead icon={Weight} title="Weight" meta="7-day average" />
+        <CardHead icon={Weight} title="Weight" meta={<><NewTag id={t.lastWeighInAt} />7-day average</>} />
         <div className="weight-row">
           <div className="big">
             {t.weight7d != null ? <>{t.weight7d.toFixed(1)}<span className="unit-lc"> kg</span></> : '–'}

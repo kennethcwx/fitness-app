@@ -1,5 +1,6 @@
 'use client'
 
+import { useSlidingIndicator } from '@/components/SlidingIndicator'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { MealEstimate, MealItem } from '@/lib/food-ai'
@@ -62,8 +63,11 @@ function timeForSlot(slot: Slot, date?: string): string {
 }
 
 function SlotChips({ value, onChange, disabled }: { value: Slot; onChange: (s: Slot) => void; disabled?: boolean }) {
+  // Same gliding highlight as the tab bar and Trends switch.
+  const thumb = useSlidingIndicator<HTMLDivElement>('.chip.active', [value])
   return (
-    <div className="slot-chips" role="radiogroup" aria-label="Which meal">
+    <div className={`slot-chips${thumb.ready ? ' live' : ''}`} role="radiogroup" aria-label="Which meal" ref={thumb.ref}>
+      <span className={`slot-thumb${thumb.ready ? ' ready' : ''}`} style={thumb.style} aria-hidden="true" />
       {SLOTS.map((s) => (
         <button key={s.key} type="button" role="radio" aria-checked={value === s.key} disabled={disabled}
           className={`chip${value === s.key ? ' active' : ''}`} onClick={() => onChange(s.key)}>
@@ -106,6 +110,7 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [loggingId, setLoggingId] = useState<string | null>(null)
+  const [loggedId, setLoggedId] = useState<string | null>(null)
 
   const [title, setTitle] = useState('')
   const [items, setItems] = useState<MealItem[]>([])
@@ -228,6 +233,9 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
       flashToast(`Logged ${m.name}: ${body.kcal} kcal, ${body.protein} g protein`, 'success', remainingLine(body.day))
+      // Show the card confirm itself before moving on to Diet.
+      setLoggedId(m.id)
+      await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450))
       router.push(`/diet?${date ? `date=${date}&` : ''}new=${body.id ?? ''}`)
       router.refresh()
     } catch {
@@ -344,10 +352,13 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           <div className="section-title">Eat again <span className="muted">tap to log as {slot === 'Snacks' ? 'a snack' : slot.toLowerCase()}</span></div>
           <div className="quick-row">
             {quick.map(({ meal: m, copy, when }) => (
-              <button key={(copy ? 'r' : 's') + m.id} type="button" className="quick-meal" onClick={() => logSaved(m, copy)} disabled={loggingId != null}>
+              <button key={(copy ? 'r' : 's') + m.id} type="button" className={`quick-meal${loggedId === m.id ? ' logged' : ''}`}
+                onClick={() => logSaved(m, copy)} disabled={loggingId != null || loggedId != null}>
                 <span className="quick-name">{m.name}</span>
                 <span className="quick-meta mono">
-                  {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
+                  {loggedId === m.id ? (
+                    <><svg className="quick-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" pathLength={1} /></svg>Logged</>
+                  ) : loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
                 </span>
                 {when ? <span className="quick-when">{when}</span> : null}
               </button>

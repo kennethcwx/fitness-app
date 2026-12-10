@@ -816,3 +816,56 @@ button.text-link { background: none; border: 0; cursor: pointer; font: inherit; 
 
 /* Notes that matter, readable at the gym */
 .note { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0; }
+
+/* ---------- 10 Dec motion: show what changed ---------- */
+/* Bars and rings: glide from your last value; stay still when nothing changed */
+.reveal .bar.grow > span.still, .reveal .bar.grow > span.glide { animation: none !important; transform: none !important; }
+.bar.grow > span.glide { transition: width .8s var(--ease); }
+.reveal .ring-fill.still { transition: none; stroke-dashoffset: calc(1 - var(--p)) !important; }
+.reveal .ring-fill.glide { stroke-dashoffset: calc(1 - var(--p)) !important; transition: stroke-dashoffset .9s var(--ease); }
+.ring-fill.empty { opacity: 0; }
+
+/* Goal reached: bar glows once, a check pops in beside the grams */
+.bar.hit { animation: bar-hit 1.4s var(--ease) .6s; }
+@keyframes bar-hit { 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } }
+.goal-check { display: inline-block; vertical-align: -2px; margin-right: 5px; }
+.goal-check circle { fill: var(--accent); }
+.goal-check path { fill: none; stroke: var(--on-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.goal-check.pop { animation: check-pop .5s var(--spring) .7s both; }
+.goal-check.pop path { stroke-dasharray: 1; animation: draw .35s var(--ease) 1s both; }
+@keyframes check-pop { from { transform: scale(0); } }
+
+/* "+520" rises from the calorie ring when you've eaten since your last look */
+.fuel-ring .ring-delta { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); padding: 2px 7px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; pointer-events: none; white-space: nowrap;
+  animation: delta-rise 2.2s var(--ease) .3s both; }
+@keyframes delta-rise { 0% { opacity: 0; transform: translate(-50%, 8px); } 15%, 70% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -10px); } }
+
+/* DONE TODAY: the check draws itself in */
+.hero-call.done { display: flex; align-items: center; gap: 10px; }
+.done-check { width: .8em; height: .8em; flex: none; }
+.done-check path { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw .5s var(--ease) .2s both; }
+
+/* New weigh-in since your last visit */
+.new-tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+  font: 700 10px var(--font-body); letter-spacing: .02em; vertical-align: 1px; animation: check-pop .45s var(--spring) .3s both; }
+
+/* Meal slot chips: highlight glides to the chosen meal */
+.slot-chips { position: relative; }
+.slot-thumb { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--accent); pointer-events: none; }
+.slot-thumb.ready { transition: transform .35s var(--spring), width .3s var(--ease); }
+.slot-chips.live .chip { position: relative; z-index: 1; background: transparent; transition: color .2s, border-color .2s; }
+.slot-chips.live .chip.active { color: var(--on-accent); border-color: transparent; }
+
+/* Eat again: the card confirms itself before moving to Diet */
+.quick-meal { transition: background .25s var(--ease), border-color .25s var(--ease), color .25s; }
+.quick-meal.logged, .quick-meal.logged:disabled { opacity: 1; background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.quick-meal.logged .quick-meta, .quick-meal.logged .quick-when { color: var(--on-accent); }
+.quick-check { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
+.quick-check path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw .3s var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar.hit, .goal-check.pop, .goal-check.pop path, .fuel-ring .ring-delta, .done-check path, .new-tag, .quick-check path { animation: none !important; }
+  .fuel-ring .ring-delta { display: none; }
+  .slot-thumb.ready, .quick-meal, .bar.grow > span.glide { transition: none !important; }
+}
