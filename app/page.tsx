@@ -111,6 +111,12 @@ export default async function TodayPage() {
   const weighDays = t.lastWeighInAt ? daysBetween(t.lastWeighInAt, t.date) : null
   const liftDays = lift ? 0 : t.lastLift ? daysBetween(t.lastLift.start_time, t.date) : null
 
+  // Once you've trained today, "go hard" no longer applies: switch to recovery.
+  const trained = !!(lift || run)
+  const proteinLeft = t.targets.protein_g != null ? Math.round(t.targets.protein_g - t.eaten.protein_g) : null
+  const doneAdvice = `${lift && run ? 'Lift and run' : lift ? 'Lift' : 'Run'} done. Recover now: ${
+    proteinLeft != null && proteinLeft > 0 ? `${proteinLeft} g protein still to eat, and ` : ''}aim for 7–8 hours of sleep tonight.`
+
   const kcalLeft = t.targets.kcal != null ? Math.round(t.targets.kcal - t.eaten.kcal) : null
   const today = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(t.date + 'T00:00:00Z'))
 
@@ -119,12 +125,21 @@ export default async function TodayPage() {
       <PageHeader title="Today" meta={today} />
       <SyncButton lastSyncAt={t.lastSyncAt} />
 
-      <section className={`hero readiness call-${t.readiness?.call ?? 'none'}`} aria-label="Readiness">
-        <div className="label">Readiness</div>
+      <section className={`hero readiness call-${trained ? 'done' : t.readiness?.call ?? 'none'}`} aria-label="Readiness">
+        <div className="label">{trained ? 'Today' : 'Readiness'}</div>
         {t.readiness ? (
           <>
-            <div className={`hero-call ${t.readiness.call}`}>{CALL_LABEL[t.readiness.call]}</div>
-            <p className="hero-advice">{advice(t.readiness.call, t.readiness.reason, lift ? null : t.nextLift?.name ?? null)}</p>
+            {trained ? (
+              <>
+                <div className="hero-call done">DONE TODAY</div>
+                <p className="hero-advice">{doneAdvice}</p>
+              </>
+            ) : (
+              <>
+                <div className={`hero-call ${t.readiness.call}`}>{CALL_LABEL[t.readiness.call]}</div>
+                <p className="hero-advice">{advice(t.readiness.call, t.readiness.reason, t.nextLift?.name ?? null)}</p>
+              </>
+            )}
             <dl className="stat-row">
               <div>
                 <dt><Moon size={13} aria-hidden="true" /> Sleep</dt>
@@ -205,7 +220,7 @@ export default async function TodayPage() {
       </Reveal>
 
       <h2 className="section-label">Body &amp; habits</h2>
-      <Link href="/trends" className="card card-link weight-card">
+      <Link href="/body" className="card card-link weight-card">
         <CardHead icon={Weight} title="Weight" meta="7-day average" />
         <div className="weight-row">
           <div className="big">
@@ -218,7 +233,7 @@ export default async function TodayPage() {
         </div>
         <div className="sub">
           {weighDays == null ? 'No weigh-ins yet'
-            : `Weighed in ${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? ` · in your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : ` · outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
+            : `${t.lastWeight != null ? `${t.lastWeight.toFixed(1)} kg ` : 'Weighed in '}${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? ` · in your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : ` · outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
         </div>
       </Link>
 

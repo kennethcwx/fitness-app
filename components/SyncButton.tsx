@@ -23,12 +23,14 @@ export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [last, setLast] = useState(lastSyncAt)
+  const [failed, setFailed] = useState<string | null>(null)
 
   const lastRef = useRef(lastSyncAt)
   lastRef.current = last
 
   const sync = useCallback(async (quiet = false) => {
     setBusy(true)
+    if (!quiet) setFailed(null)
     try {
       // Reach back to the last good sync (3 to 30 days), so a missed stretch backfills.
       const since = lastRef.current ? (Date.now() - new Date(lastRef.current).getTime()) / 86_400_000 : 30
@@ -37,11 +39,13 @@ export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
       const body = await res.json().catch(() => ({}))
       if (!res.ok || !body.ok) throw new Error(body.error ?? 'Garmin didn’t respond')
       setLast(new Date().toISOString())
+      setFailed(null)
       const acts = body.summary?.activities?.rows ?? 0
       if (!quiet) showToast('Garmin synced', 'success', `${acts} ${acts === 1 ? 'activity' : 'activities'} and ${body.healthDays} days of sleep and HRV checked.`)
       router.refresh()
     } catch (err) {
-      if (!quiet) showToast('Garmin sync failed', 'error', `${(err as Error).message}. Try again in a minute.`)
+      // Shown under the sync line, not as a toast over the screen.
+      if (!quiet) setFailed((err as Error).message)
     } finally {
       setBusy(false)
     }
@@ -63,11 +67,20 @@ export function SyncButton({ lastSyncAt }: { lastSyncAt: string | null }) {
   }, [sync])
 
   return (
-    <div className="sync-row">
-      <span className="muted">{busy ? 'Syncing with Garmin…' : relative(last)}</span>
-      <button type="button" className="chip" onClick={() => sync()} disabled={busy} aria-label="Sync Garmin now">
-        {busy ? <span className="spinner" aria-hidden="true" /> : 'Sync now'}
-      </button>
+    <div className="sync-wrap">
+      <div className="sync-row">
+        <span className="muted">{busy ? 'Syncing with Garmin…' : relative(last)}</span>
+        <button type="button" className="chip" onClick={() => sync()} disabled={busy} aria-label="Sync Garmin now">
+          {busy ? <span className="spinner" aria-hidden="true" /> : failed ? 'Try again' : 'Sync now'}
+        </button>
+      </div>
+      {failed && !busy ? (
+        <p className="sync-error" role="status">
+          <span className="sync-error-dot" aria-hidden="true" />
+          <span>Sync didn’t finish: {failed}.</span>
+          <button type="button" className="sync-error-x" aria-label="Dismiss" onClick={() => setFailed(null)}>×</button>
+        </p>
+      ) : null}
     </div>
   )
 }

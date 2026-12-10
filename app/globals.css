@@ -779,3 +779,40 @@ button.text-link { background: none; border: 0; cursor: pointer; font: inherit; 
 
 .fuel-today .card-actions { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0; }
 .fuel-today .card-actions .text-link { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* ---------- 10 Dec quick fixes ---------- */
+/* Readiness after training */
+.hero-call.done { color: var(--text); }
+.hero.readiness.call-done { background: color-mix(in srgb, var(--text) 5%, var(--hero-bg)); }
+.hero.readiness .hero-call.done { font-size: 56px; }
+
+/* Sync error, inline under the sync line instead of a toast */
+.sync-wrap { display: flex; flex-direction: column; gap: 6px; }
+.sync-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  font-size: 13px; line-height: 1.4; color: var(--text); animation: sync-error-in .2s ease-out; }
+.sync-error-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--danger); }
+.sync-error span:nth-child(2) { flex: 1; }
+.sync-error-x { flex: none; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; min-width: 32px; min-height: 32px; margin: -8px -8px -8px 0; cursor: pointer; }
+@keyframes sync-error-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sync-error { animation: none; } }
+
+/* Meal slot chips */
+.slot-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.slot-chips .chip { padding: 0 6px; min-width: 0; }
+.field .slot-chips + .text-link, .field .slot-chips + input { align-self: flex-start; margin-top: 4px; }
+
+/* Eat again: one-tap repeat meals at the top of Log */
+.quick-meals { display: flex; flex-direction: column; gap: 8px; }
+.quick-row { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -18px; padding: 2px 18px 6px; scroll-padding-left: 18px; scrollbar-width: none; }
+.quick-row::-webkit-scrollbar { display: none; }
+.quick-meal { flex: none; scroll-snap-align: start; width: 148px; min-height: 76px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.quick-meal:active:not(:disabled) { transform: scale(.97); }
+.quick-meal:disabled { opacity: .55; }
+.quick-name { font-weight: 600; font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.quick-meta { font-size: 12px; color: var(--muted); }
+.quick-when { font-size: 12px; color: var(--muted); }
+
+/* Notes that matter, readable at the gym */
+.note { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0; }

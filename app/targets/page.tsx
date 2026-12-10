@@ -80,7 +80,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
             ))}
             <button name="day_type" value="auto" className={`chip${!override ? ' active' : ''}`}>Auto</button>
           </form>
-          <p className="muted" style={{ fontSize: 12 }}>Auto uses what you&apos;ve done today on your Garmin. Set it in the morning if you know your plan.</p>
+          <p className="muted" style={{ fontSize: 14 }}>Auto uses what you&apos;ve done today on your Garmin. Set it in the morning if you know your plan.</p>
         </section>
 
         {DAY_TYPES.map((t) => {
@@ -101,7 +101,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
               <div className="chip-row">
                 <button className="chip" type="submit">Save</button>
                 {r?.overridden ? <button className="chip" formAction={resetTarget}>Use suggested</button> : null}
-                {saved === t ? <span className="muted" role="status" style={{ fontSize: 12 }}>Saved</span> : null}
+                {saved === t ? <span className="muted" role="status" style={{ fontSize: 14 }}>Saved</span> : null}
               </div>
             </form>
           )
@@ -122,7 +122,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
             </>
           ) : <p className="muted">Not calculated yet.</p>}
           <form action={recalculate}><button className="btn" type="submit">Recalculate now</button></form>
-          {recalculated ? <p className="muted" role="status" style={{ fontSize: 12 }}>Updated.</p> : null}
+          {recalculated ? <p className="muted" role="status" style={{ fontSize: 14 }}>Updated.</p> : null}
         </section>
       </main>
     </>

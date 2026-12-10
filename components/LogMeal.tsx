@@ -37,6 +37,43 @@ function nowLocalInput(): string {
   return d.toISOString().slice(0, 16)
 }
 
+// Meal slots, matching how Diet groups meals (lib/diet mealSlot).
+const SLOTS = [
+  { key: 'Breakfast', time: '08:30', until: 10.5 },
+  { key: 'Lunch', time: '12:30', until: 15 },
+  { key: 'Snacks', time: '16:00', until: 17.5 },
+  { key: 'Dinner', time: '19:30', until: 24 },
+] as const
+type Slot = (typeof SLOTS)[number]['key']
+
+function slotOf(local: string): Slot {
+  const [h, m] = local.slice(11, 16).split(':').map(Number)
+  const t = h + m / 60
+  return SLOTS.find((s) => t < s.until)!.key
+}
+
+// The time to save for a slot: now, if it's today and you're in that slot;
+// otherwise the slot's usual time on that day.
+function timeForSlot(slot: Slot, date?: string): string {
+  const now = nowLocalInput()
+  const day = date ?? now.slice(0, 10)
+  if (day === now.slice(0, 10) && slotOf(now) === slot) return now
+  return `${day}T${SLOTS.find((s) => s.key === slot)!.time}`
+}
+
+function SlotChips({ value, onChange, disabled }: { value: Slot; onChange: (s: Slot) => void; disabled?: boolean }) {
+  return (
+    <div className="slot-chips" role="radiogroup" aria-label="Which meal">
+      {SLOTS.map((s) => (
+        <button key={s.key} type="button" role="radio" aria-checked={value === s.key} disabled={disabled}
+          className={`chip${value === s.key ? ' active' : ''}`} onClick={() => onChange(s.key)}>
+          {s.key === 'Snacks' ? 'Snack' : s.key}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // One line for the toast after saving: what's left for the day.
 export function remainingLine(day: DaySummary | undefined): string | undefined {
   if (!day || !day.isToday) return undefined
@@ -73,7 +110,10 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
   const [title, setTitle] = useState('')
   const [items, setItems] = useState<MealItem[]>([])
   const [meta, setMeta] = useState<{ provider: string; raw: string; photoPath: string | null; confidence: string; notes: string | null } | null>(null)
-  const [eatenAt, setEatenAt] = useState(date ? `${date}T12:00` : nowLocalInput())
+  const [eatenAt, setEatenAt] = useState(() => timeForSlot(slotOf(nowLocalInput()), date))
+  const [showTime, setShowTime] = useState(false)
+  const slot = slotOf(eatenAt)
+  const pickSlot = (s: Slot) => setEatenAt(timeForSlot(s, date))
   const [saveFrequent, setSaveFrequent] = useState(false)
   const [canManual, setCanManual] = useState(false)
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
@@ -86,7 +126,6 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
     setTitle(name)
     setItems([{ name, grams: null, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }])
     setMeta({ provider: 'manual', raw: '', photoPath: failedPhoto, confidence: '', notes: null })
-    setEatenAt(date ? `${date}T12:00` : nowLocalInput())
     setStep('review')
   }
 
@@ -129,7 +168,6 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
       setTitle(est.title)
       setItems(est.items)
       setMeta({ provider: body.provider, raw: body.raw, photoPath: body.photoPath, confidence: est.confidence, notes: est.notes })
-      setEatenAt(date ? `${date}T12:00` : nowLocalInput())
       setStep('review')
     } catch (err) {
       setStep('input')
@@ -185,7 +223,7 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
     try {
       const res = await fetch('/api/meals', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [copy ? 'copyMealId' : 'savedMealId']: m.id, eatenAt: new Date(date ? `${date}T12:00` : Date.now()).toISOString() }),
+        body: JSON.stringify({ [copy ? 'copyMealId' : 'savedMealId']: m.id, eatenAt: new Date(eatenAt).toISOString() }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) { setError(`${m.name} wasn’t logged. Try again.`); return }
@@ -266,10 +304,17 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           </div>
         </div>
 
-        <label className="field">
-          <span className="field-label">Eaten at</span>
-          <input type="datetime-local" value={eatenAt} onChange={(e) => setEatenAt(e.target.value)} />
-        </label>
+        <div className="field">
+          <span className="field-label">Which meal</span>
+          <SlotChips value={slot} onChange={pickSlot} disabled={step === 'saving'} />
+          {showTime ? (
+            <input type="datetime-local" value={eatenAt} onChange={(e) => e.target.value && setEatenAt(e.target.value)} aria-label="Exact time eaten" />
+          ) : (
+            <button type="button" className="text-link" onClick={() => setShowTime(true)}>
+              Set exact time ({eatenAt.slice(11, 16)})
+            </button>
+          )}
+        </div>
         <label className="check">
           <input type="checkbox" checked={saveFrequent} onChange={(e) => setSaveFrequent(e.target.checked)} />
           <span>Save as a frequent meal for one-tap logging</span>
@@ -284,8 +329,33 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
   }
 
   const estimating = step === 'estimating'
+  // Frequent meals first, then recent ones not already in that list.
+  const names = new Set(savedMeals.map((m) => m.name.toLowerCase()))
+  const quick = [
+    ...savedMeals.map((m) => ({ meal: m, copy: false, when: null as string | null })),
+    ...recentMeals.filter((m) => !names.has(m.name.toLowerCase())).map((m) => ({ meal: m as SavedMeal, copy: true, when: m.when })),
+  ].slice(0, 10)
   return (
     <div className="stack">
+      <SlotChips value={slot} onChange={pickSlot} disabled={estimating || loggingId != null} />
+
+      {quick.length && !estimating ? (
+        <section aria-label="Eat again" className="quick-meals">
+          <div className="section-title">Eat again <span className="muted">tap to log as {slot === 'Snacks' ? 'a snack' : slot.toLowerCase()}</span></div>
+          <div className="quick-row">
+            {quick.map(({ meal: m, copy, when }) => (
+              <button key={(copy ? 'r' : 's') + m.id} type="button" className="quick-meal" onClick={() => logSaved(m, copy)} disabled={loggingId != null}>
+                <span className="quick-name">{m.name}</span>
+                <span className="quick-meta mono">
+                  {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
+                </span>
+                {when ? <span className="quick-when">{when}</span> : null}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <input ref={fileInput} type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
       <button type="button" className={`photo-btn${preview ? ' has-photo' : ''}`} onClick={() => fileInput.current?.click()}
         disabled={estimating || preparing} aria-label={preview ? 'Retake photo' : 'Take or choose a photo'}>
@@ -337,33 +407,6 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
         </button>
       ) : null}
 
-      {savedMeals.length && !estimating ? (
-        <section className="stack" aria-label="Frequent meals" style={{ marginTop: 12 }}>
-          <div className="section-title">Frequent meals <span className="muted">tap to log now</span></div>
-          {savedMeals.map((m) => (
-            <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m)} disabled={loggingId != null}>
-              <span>{m.name}</span>
-              <span className="mono muted" style={{ fontSize: 12 }}>
-                {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
-              </span>
-            </button>
-          ))}
-        </section>
-      ) : null}
-
-      {recentMeals.length && !estimating ? (
-        <section className="stack" aria-label="Recent meals" style={{ marginTop: 12 }}>
-          <div className="section-title">Recent <span className="muted">tap to log again</span></div>
-          {recentMeals.map((m) => (
-            <button key={m.id} type="button" className="card saved-meal" onClick={() => logSaved(m, true)} disabled={loggingId != null}>
-              <span className="recent-name"><span>{m.name}</span><span className="sub" style={{ margin: 0 }}>{m.when}</span></span>
-              <span className="mono muted" style={{ fontSize: 12 }}>
-                {loggingId === m.id ? 'Logging…' : `${Math.round(m.kcal)} kcal · ${Math.round(m.protein_g)} g`}
-              </span>
-            </button>
-          ))}
-        </section>
-      ) : null}
     </div>
   )
 }

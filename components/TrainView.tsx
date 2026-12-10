@@ -94,7 +94,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
         </section>
       </Reveal>
       {runs.estimates ? (
-        <p className="muted" style={{ fontSize: 12, padding: '0 4px' }}>
+        <p className="note" style={{ padding: '0 4px' }}>
           From your fastest {runs.estimates.basisDistance === 5000 ? '5 km' : runs.estimates.basisDistance === 1609 ? 'mile' : '1 km'} split in 12 weeks ({shortDate(runs.estimates.basisDate)}). Lines show best 5K effort per week and VO₂ max.
         </p>
       ) : null}
@@ -102,8 +102,8 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
       <Reveal className="card stack" aria-label="Weekly running volume">
         <div className="bar-head">
           <span className="label">Weekly km</span>
-          <span className="mono" style={{ fontSize: 12 }}>
-            This week {thisWeek.km} km{runs.volumeBand ? <span className="muted" style={{ fontSize: 12 }}> / {runs.volumeBand.low}–{runs.volumeBand.high}</span> : null}
+          <span className="mono" style={{ fontSize: 13 }}>
+            This week {thisWeek.km} km{runs.volumeBand ? <span className="muted" style={{ fontSize: 13 }}> / {runs.volumeBand.low}–{runs.volumeBand.high}</span> : null}
           </span>
         </div>
         <div className="week-chart" role="img" aria-label={`Weekly km for the last 10 weeks: ${runs.weekly.map((w) => `${w.km} (${w.easyKm} easy)`).join(', ')}`}>
@@ -134,7 +134,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
           {runs.volumeBand ? <span><i className="dot band" />Usual range</span> : null}
         </div>
         {runs.volumeJump ? (
-          <p className="muted" style={{ fontSize: 12 }}>Last week was {runs.volumeJump}% above your 3-week average. Keep this week similar before adding more.</p>
+          <p className="notice warn">Last week was {runs.volumeJump}% above your 3-week average. Keep this week similar before adding more.</p>
         ) : null}
       </Reveal>
 
@@ -150,7 +150,7 @@ export function TrainView({ muscles, runs }: { muscles: Awaited<ReturnType<typeo
           </div>
         </div>
         {runs.runCount4w > 0 && easyPct < 0.5 ? (
-          <p className="muted" style={{ fontSize: 13 }}>
+          <p className="note">
             Most of your runs sit in zones 3–5. Making one run a week slow and conversational builds the aerobic base that brings 5K and 10K times down, and it recovers faster around lifting.
           </p>
         ) : null}

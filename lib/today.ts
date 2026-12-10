@@ -36,6 +36,7 @@ export type TodayData = {
   targets: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
   lastSyncAt: string | null
   lastWeighInAt: string | null
+  lastWeight: number | null // the latest single reading, so you can see this morning's weigh-in arrived
   nextLift: { name: string; groups: string[] } | null
   hrvWeek: { date: string; hrv: number | null; low: number | null; high: number | null }[]
   weightTrend: (number | null)[] // 7-day average for each of the last 21 days
@@ -165,6 +166,7 @@ export async function getToday(): Promise<TodayData> {
     lastSyncAt: (settingMap.last_sync as { at?: string } | undefined)?.at ?? lastHealth.data?.updated_at ?? null,
     nextLift: muscles ? { name: muscles.suggestion.name, groups: muscles.suggestion.groups } : null,
     lastWeighInAt: weights[0]?.measured_at ?? null,
+    lastWeight: weights[0] ? Number(weights[0].weight_kg) : null,
     hrvWeek, weightTrend,
     habits: { logStreak, proteinDays, weighDays },
   }
