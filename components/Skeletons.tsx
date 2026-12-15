@@ -43,3 +43,17 @@ export function TrendsSkeleton() {
     </main>
   )
 }
+
+// Log: slot chips, the Eat-again row, then the photo area. Shows the instant
+// the camera tab is tapped instead of a blank wait.
+export function LogSkeleton() {
+  return (
+    <main className="screen" aria-busy="true" aria-label="Loading">
+      <Head meta={false} />
+      <div className="slot-chips"><S h={40} r={999} /><S h={40} r={999} /><S h={40} r={999} /><S h={40} r={999} /></div>
+      <S h={14} w="30%" />
+      <div style={{ display: 'flex', gap: 8 }}><S h={76} w="148px" r={14} /><S h={76} w="148px" r={14} /></div>
+      <S h={220} r={16} />
+    </main>
+  )
+}
