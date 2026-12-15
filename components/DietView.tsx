@@ -1,3 +1,4 @@
+import { RefreshWhile } from '@/components/RefreshWhile'
 import { ProgressBar, ProgressRing, GoalCheck } from '@/components/Progress'
 import { PageHeader } from '@/components/PageHeader'
 import Link from 'next/link'
@@ -96,6 +97,7 @@ export function DietView({ day, newId = null }: { day: Awaited<ReturnType<typeof
             </div>
             <ul className="card meal-list">
               {meals.map((m) => <MealRow key={m.id} meal={m} isToday={isToday} highlight={m.id === newId} />)}
+              <RefreshWhile active={meals.some((m) => m.status === 'estimating')} />
             </ul>
           </section>
         ))

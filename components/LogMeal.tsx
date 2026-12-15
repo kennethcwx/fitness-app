@@ -154,6 +154,29 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
     }
   }
 
+  // Snap and go: save now, let the AI fill in the numbers in the background.
+  const [quickSaving, setQuickSaving] = useState(false)
+  async function quickLog() {
+    setError(null)
+    if (!photo && !text.trim()) { setError('Add a photo or describe what you ate.'); return }
+    setQuickSaving(true)
+    const form = new FormData()
+    if (photo) form.append('photo', photo, 'meal.jpg')
+    form.append('text', text)
+    form.append('eatenAt', new Date(eatenAt).toISOString())
+    try {
+      const res = await fetch('/api/meals/quick', { method: 'POST', body: form })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) { setError(body.error ?? 'The meal wasn’t saved. Try again.'); setQuickSaving(false); return }
+      flashToast(`${slot === 'Snacks' ? 'Snack' : slot} logged`, 'success', 'Working out the numbers. They’ll appear in a few seconds.')
+      router.push(`/diet?${date ? `date=${date}&` : ''}new=${body.id}`)
+      router.refresh()
+    } catch {
+      setError('No connection to the app. Check your signal and try again.')
+      setQuickSaving(false)
+    }
+  }
+
   async function estimate() {
     setError(null)
     if (!photo && !text.trim()) { setError('Add a photo or describe what you ate.'); return }
@@ -408,12 +431,18 @@ export function LogMeal({ savedMeals, recentMeals = [], date }: { savedMeals: Sa
           <button type="button" className="btn btn-quiet" onClick={() => abort.current?.abort()}>Cancel</button>
         </div>
       ) : (
-        <button className="btn btn-primary" onClick={estimate} disabled={preparing || (!photo && !text.trim())}>
-          Estimate calories and macros
-        </button>
+        <>
+          <button className="btn btn-primary" onClick={quickLog} disabled={preparing || quickSaving || (!photo && !text.trim())}>
+            {quickSaving ? 'Logging…' : `Log it`}
+          </button>
+          <p className="note" style={{ textAlign: 'center' }}>The numbers fill in by themselves in a few seconds. You can keep going.</p>
+          <button type="button" className="btn btn-quiet" onClick={estimate} disabled={preparing || quickSaving || (!photo && !text.trim())}>
+            Check the numbers before saving
+          </button>
+        </>
       )}
       {!estimating ? (
-        <button type="button" className="text-link" style={{ alignSelf: 'center' }} onClick={enterManually}>
+        <button type="button" className="text-link" style={{ alignSelf: 'center' }} onClick={enterManually} disabled={quickSaving}>
           Know the numbers? Enter them yourself
         </button>
       ) : null}

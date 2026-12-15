@@ -887,3 +887,12 @@ button, a, [role="button"], [role="radio"], summary, label.chip { touch-action: 
 button, [role="button"], [role="radio"], .chip, .tabbar a, .quick-meal, .card-link, .wd-cell, .week-arrow, .seg-switch a {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+
+/* ---------- 15 Dec: Snap and go ---------- */
+.meal-num-skel { display: block; width: 64px; height: 18px; border-radius: 6px; }
+.meal-num-skel.small { width: 48px; height: 12px; margin-top: 6px; }
+.meal-nums[aria-label] { display: flex; flex-direction: column; align-items: flex-end; }
+.estimating-meal .meal-meta { color: var(--accent-text, var(--muted)); }
+.failed-meal .meal-meta { color: var(--danger); }
+/* Numbers landing: a soft fade as the skeleton is replaced */
+.meal .meal-nums.landed { animation: fade .3s ease both; }

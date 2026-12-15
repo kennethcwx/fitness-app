@@ -8,6 +8,8 @@ export type MealView = {
   id: string; eatenAt: string; title: string; photoUrl: string | null
   kcal: number; protein: number; carbs: number; fat: number
   confidence: string | null; provider: string | null
+  // Snap and go: 'estimating' while the AI works in the background, 'failed' if it gave up.
+  status: 'ready' | 'estimating' | 'failed'
   items: { name: string; kcal: number; protein: number }[]
 }
 
@@ -45,7 +47,7 @@ export async function getDietDay(supabase: Db, date: string) {
 
   const [meals, weekMeals, targetMap, override] = await Promise.all([
     supabase.from('meals')
-      .select('id,eaten_at,description,photo_path,kcal,protein_g,carbs_g,fat_g,confidence,provider,meal_items(name,kcal,protein_g)')
+      .select('id,eaten_at,created_at,description,photo_path,kcal,protein_g,carbs_g,fat_g,confidence,provider,meal_items(name,kcal,protein_g)')
       .gte('eaten_at', dayStartIso(date)).lt('eaten_at', dayStartIso(addDays(date, 1)))
       .order('eaten_at', { ascending: true }),
     supabase.from('meals').select('eaten_at,kcal,protein_g')
@@ -78,6 +80,9 @@ export async function getDietDay(supabase: Db, date: string) {
     photoUrl: m.photo_path ? photoUrl.get(m.photo_path) ?? null : null,
     kcal: n(m.kcal), protein: n(m.protein_g), carbs: n(m.carbs_g), fat: n(m.fat_g),
     confidence: m.confidence, provider: m.provider,
+    // A meal still 'pending' after 2 minutes means the background estimate died with its function.
+    status: m.provider === 'failed' || (m.provider === 'pending' && Date.now() - new Date(m.created_at ?? m.eaten_at).getTime() > 120_000) ? 'failed' as const
+      : m.provider === 'pending' ? 'estimating' as const : 'ready' as const,
     items: ((m.meal_items ?? []) as { name: string; kcal: number; protein_g: number }[])
       .map((i) => ({ name: i.name, kcal: n(i.kcal), protein: n(i.protein_g) })),
   }))

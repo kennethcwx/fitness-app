@@ -131,7 +131,7 @@ export async function PATCH(request: Request) {
   }
   if (!body.id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
   const supabase = await createClient()
-  const { data: meal } = await supabase.from('meals').select('kcal,protein_g,carbs_g,fat_g,description').eq('id', body.id).single()
+  const { data: meal } = await supabase.from('meals').select('kcal,protein_g,carbs_g,fat_g,description,provider').eq('id', body.id).single()
   if (!meal) return NextResponse.json({ error: 'Meal not found' }, { status: 404 })
 
   const n = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.round(Number(v) * 10) / 10)
@@ -142,10 +142,12 @@ export async function PATCH(request: Request) {
   if (body.title?.trim()) update.description = body.title.trim()
   if (body.eatenAt && !Number.isNaN(Date.parse(body.eatenAt))) update.eaten_at = new Date(body.eatenAt).toISOString()
   for (const [k, v] of Object.entries(totals)) if (v != null) update[k] = v
+  // Your numbers win: a meal still estimating (or whose estimate failed) becomes a manual one.
+  if (meal.provider === 'pending' || meal.provider === 'failed') update.provider = 'manual'
 
   const { error } = await supabase.from('meals').update(update).eq('id', body.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (totalsChanged) {
+  if (totalsChanged || update.provider === 'manual') {
     await supabase.from('meal_items').delete().eq('meal_id', body.id)
     await supabase.from('meal_items').insert({
       meal_id: body.id, name: (update.description as string) ?? meal.description ?? 'Meal',

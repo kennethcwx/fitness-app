@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Collapse } from '@/components/Collapse'
 import { showToast } from '@/lib/toast'
@@ -14,9 +14,15 @@ function time(iso: string): string {
 
 export function MealRow({ meal, isToday, highlight = false }: { meal: MealView; isToday: boolean; highlight?: boolean }) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(meal.status === 'failed')
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const estimating = meal.status === 'estimating'
+  const failed = meal.status === 'failed'
+  // Numbers that just arrived from the background estimate fade in; nothing else moves.
+  const wasEstimating = useRef(estimating)
+  const landed = wasEstimating.current && !estimating
+  useEffect(() => { wasEstimating.current = estimating }, [estimating])
+  const [editing, setEditing] = useState(failed)
   const [removed, setRemoved] = useState(false)
   useEffect(() => {
     if (highlight) document.getElementById(`meal-${meal.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -34,7 +40,7 @@ export function MealRow({ meal, isToday, highlight = false }: { meal: MealView; 
   }
   const localTime = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .format(new Date(meal.eatenAt)).replace(', ', 'T')
-  const [form, setForm] = useState({ title: meal.title, when: localTime, kcal: String(Math.round(meal.kcal)), protein_g: String(Math.round(meal.protein)), carbs_g: String(Math.round(meal.carbs)), fat_g: String(Math.round(meal.fat)) })
+  const [form, setForm] = useState({ title: failed && meal.title === 'Meal' ? '' : meal.title, when: localTime, ...(failed ? { kcal: '', protein_g: '', carbs_g: '', fat_g: '' } : { kcal: String(Math.round(meal.kcal)), protein_g: String(Math.round(meal.protein)), carbs_g: String(Math.round(meal.carbs)), fat_g: String(Math.round(meal.fat)) }) })
 
   async function saveEdit() {
     setBusy(true)
@@ -77,38 +83,45 @@ export function MealRow({ meal, isToday, highlight = false }: { meal: MealView; 
   }
 
   return (
-    <li className={`meal${open ? ' open' : ''}${removed ? ' removed' : ''}${highlight ? ' meal-new' : ''}`} id={`meal-${meal.id}`}>
+    <li className={`meal${open ? ' open' : ''}${removed ? ' removed' : ''}${highlight ? ' meal-new' : ''}${estimating ? ' estimating-meal' : ''}${failed ? ' failed-meal' : ''}`} id={`meal-${meal.id}`}>
       <Collapse open={!removed}>
       <button type="button" className="meal-main" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {meal.photoUrl
           ? <img src={meal.photoUrl} alt="" className="meal-thumb" />
           : <span className={`meal-thumb icon-tile ${kind}`} aria-hidden="true"><Icon size={24} strokeWidth={1.75} /></span>}
         <span className="meal-text">
-          <span className="meal-title">{meal.title}</span>
-          <span className="meal-meta">{time(meal.eatenAt)}{itemLine ? ` · ${itemLine}` : ''}</span>
+          <span className="meal-title">{estimating ? (meal.title === 'Meal' ? 'Working out the numbers…' : meal.title) : meal.title}</span>
+          <span className="meal-meta">{time(meal.eatenAt)}{estimating ? ' · Estimating' : failed ? ' · Couldn’t estimate' : itemLine ? ` · ${itemLine}` : ''}</span>
           {total > 0 ? (
             <span className="macro-split" aria-hidden="true">
               <i className="p" style={{ flexGrow: pk }} /><i className="c" style={{ flexGrow: ck }} /><i className="f" style={{ flexGrow: fk }} />
             </span>
           ) : null}
         </span>
-        <span className="meal-nums">
-          <span className="meal-kcal"><span className="mono">{Math.round(meal.kcal).toLocaleString('en-US')}</span><span className="unit"> kcal</span></span>
-          <span className="meal-p"><span className="mono">{Math.round(meal.protein)}</span> g protein</span>
+        {estimating ? (
+          <span className="meal-nums" aria-label="Estimating">
+            <span className="skeleton meal-num-skel" />
+            <span className="skeleton meal-num-skel small" />
+          </span>
+        ) : (
+        <span className={`meal-nums${landed ? ' landed' : ''}`}>
+          <span className="meal-kcal"><span className="mono">{failed ? '–' : Math.round(meal.kcal).toLocaleString('en-US')}</span><span className="unit"> kcal</span></span>
+          <span className="meal-p">{failed ? 'Add numbers' : <><span className="mono">{Math.round(meal.protein)}</span> g protein</>}</span>
         </span>
+        )}
       </button>
 
       <Collapse open={open}>
       {editing ? (
         <div className="meal-detail meal-edit">
           <label className="field"><span className="field-label small">Name</span>
-            <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+            <input value={form.title} placeholder="What did you eat?" onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
           <label className="field"><span className="field-label small">Time</span>
             <input type="datetime-local" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} /></label>
           <div className="item-macros">
             {([['kcal', 'kcal'], ['protein_g', 'Protein g'], ['carbs_g', 'Carbs g'], ['fat_g', 'Fat g']] as const).map(([k, l]) => (
               <label key={k} className="macro-field"><span className="field-label small">{l}</span>
-                <input inputMode="decimal" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
+                <input inputMode="decimal" value={form[k]} placeholder="0" onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
             ))}
           </div>
           {meal.items.length > 1 ? <p className="sub" style={{ margin: 0 }}>Changing the totals replaces the item breakdown with one line.</p> : null}
