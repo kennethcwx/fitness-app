@@ -896,3 +896,4 @@ button, [role="button"], [role="radio"], .chip, .tabbar a, .quick-meal, .card-li
 .failed-meal .meal-meta { color: var(--danger); }
 /* Numbers landing: a soft fade as the skeleton is replaced */
 .meal .meal-nums.landed { animation: fade .3s ease both; }
+.body-stats .stat-sub { margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }

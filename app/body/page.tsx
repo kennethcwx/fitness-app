@@ -45,6 +45,10 @@ export default async function BodyPage({ searchParams }: { searchParams: Promise
       .order('measured_at', { ascending: false }).limit(12),
   ])
   const l = trends.latest
+  // Big number = your latest reading; the 7-day average (the chart line) sits underneath.
+  const lastW = (recent ?? []).find((r) => r.weight_kg != null)
+  const lastF = (recent ?? []).find((r) => r.body_fat_pct != null)
+  const latestDay = (iso?: string) => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' }).format(new Date(iso)) : null
 
   return (
     <main className="screen">
@@ -52,13 +56,21 @@ export default async function BodyPage({ searchParams }: { searchParams: Promise
       {saved ? <FlashToast message={`Saved ${saved}`} /> : null}
 
       <section className="grid-3 body-stats" aria-label="Latest">
-        <div className="card"><div className="label">Weight · 7d</div><div className="big">{fmt(l.weight)}<span className="unit-lc">kg</span></div></div>
-        <div className="card"><div className="label">Body fat · 7d</div><div className="big">{fmt(l.fat)}<span className="unit-lc">%</span></div></div>
+        <div className="card">
+          <div className="label">Weight{lastW ? ` · ${latestDay(lastW.measured_at)}` : ''}</div>
+          <div className="big">{fmt(lastW?.weight_kg ?? l.weight)}<span className="unit-lc">kg</span></div>
+          {l.weight != null ? <div className="stat-sub">7-day avg {fmt(l.weight)}</div> : null}
+        </div>
+        <div className="card">
+          <div className="label">Body fat{lastF ? ` · ${latestDay(lastF.measured_at)}` : ''}</div>
+          <div className="big">{fmt(lastF?.body_fat_pct ?? l.fat)}<span className="unit-lc">%</span></div>
+          {l.fat != null ? <div className="stat-sub">7-day avg {fmt(l.fat)}</div> : null}
+        </div>
         <div className="card"><div className="label">Waist</div><div className="big">{fmt(l.waist)}<span className="unit-lc">cm</span></div></div>
       </section>
 
       <section className="card stack" aria-label="Weight, last 30 days">
-        <div className="section-title">Weight · 30 days</div>
+        <div className="section-title">Weight · 30 days <span className="muted" style={{ fontWeight: 500 }}>dots: readings · line: 7-day average</span></div>
         <TrendChart kind="line" label="Weight, 7-day average, last 30 days" unit="kg" decimals={1} band={trends.band}
           data={trends.chart} />
       </section>
