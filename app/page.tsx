@@ -42,7 +42,8 @@ function daysBetween(iso: string, today: string): number {
     (new Date(today + 'T00:00:00Z').getTime() - new Date(localDate(new Date(iso)) + 'T00:00:00Z').getTime()) / 86_400_000,
   )
 }
-function dayWord(n: number): string {
+function dayWord(n: number, iso?: string | null): string {
+  if (n > 7 && iso) return `on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date(iso))}`
   return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`
 }
 
@@ -236,7 +237,7 @@ export default async function TodayPage() {
         </div>
         <div className="sub">
           {weighDays == null ? 'No weigh-ins yet'
-            : `${t.lastWeight != null ? `${t.lastWeight.toFixed(1)} kg ` : 'Weighed in '}${dayWord(weighDays).toLowerCase()}${t.weight7d != null ? (inBand ? ` · in your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : ` · outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
+            : `${t.lastWeight != null ? `${t.lastWeight.toFixed(1)} kg ` : 'Weighed in '}${dayWord(weighDays, t.lastWeighInAt).toLowerCase()}${t.weight7d != null ? (inBand ? ` · in your ${t.weightBand[0]}–${t.weightBand[1]} kg range` : ` · outside your ${t.weightBand[0]}–${t.weightBand[1]} kg range`) : ''}`}
         </div>
       </Link>
 

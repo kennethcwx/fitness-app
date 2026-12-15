@@ -11,7 +11,8 @@ function relative(iso: string | null): string {
   if (mins < 60) return `Garmin synced ${mins} min ago`
   const hours = Math.round(mins / 60)
   if (hours < 24) return `Garmin synced ${hours} h ago`
-  return `Garmin synced ${Math.round(hours / 24)} d ago`
+  if (hours < 24 * 7) return `Garmin synced ${Math.round(hours / 24)} d ago`
+  return `Garmin last synced ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(iso))}`
 }
 
 const STALE_MS = 60 * 60_000 // auto-sync when the last sync is over an hour old

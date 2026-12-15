@@ -102,8 +102,9 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
 
   return (
     <figure className={`chart tone-${tone}`}>
-      <div className={`chart-tip${h ? ' on' : ''}`} aria-hidden="true" style={{
-        left: h ? `${(x(hover!) / W) * 100}%` : 0,
+      {/* A full-width track moved with transform (not left), so dragging along the chart stays on the GPU. */}
+      <div className="chart-tip-pos" aria-hidden="true" style={{ transform: `translateX(${h ? (x(hover!) / W) * 100 : 0}%)` }}>
+      <div className={`chart-tip${h ? ' on' : ''}`} style={{
         transform: `translate(${h && x(hover!) / W < 0.25 ? '-12%' : h && x(hover!) / W > 0.75 ? '-88%' : '-50%'}, -100%)`,
       }}>
         {h ? (
@@ -114,6 +115,7 @@ export function TrendChart({ kind, data, label, unit, decimals = 0, tone = 'acce
             {h.low != null && h.high != null ? <span className="chart-tip-sub">normal {f(h.low)}–{f(h.high)}</span> : null}
           </>
         ) : null}
+      </div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label}>
         {!compact && ticks.map((t) => (

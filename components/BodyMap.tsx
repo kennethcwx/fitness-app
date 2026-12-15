@@ -14,6 +14,7 @@ function ago(hours: number | null): string {
   if (hours == null) return 'not in 3 weeks'
   if (hours < 24) return 'today'
   const d = Math.floor(hours / 24)
+  if (d > 7) return `on ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(Date.now() - hours * 3600e3))}`
   return d === 1 ? 'yesterday' : `${d} days ago`
 }
 

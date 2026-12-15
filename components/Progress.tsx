@@ -51,7 +51,9 @@ export function ProgressBar({ storageKey, label, value, target, tone, over }: {
   return (
     <div className={`bar grow ${tone}${over ? ' over' : ''}${hit ? ' hit' : ''}`} role="progressbar" aria-label={label}
       aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={target ? Math.round(target) : undefined}>
-      <span className={mode === 'changed' ? 'glide' : mode === 'same' ? 'still' : undefined} style={{ width: `${pct}%` }} />
+      {/* Full-width fill clipped to the value: glides with clip-path, not width (no layout work per frame). */}
+      <span className={`fill${mode === 'changed' ? ' glide' : mode === 'same' ? ' still' : ''}`}
+        style={{ clipPath: `inset(0 ${100 - pct}% 0 0 round 3px)` }} />
     </div>
   )
 }

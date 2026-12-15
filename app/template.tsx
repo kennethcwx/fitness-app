@@ -1,5 +1,6 @@
-// Re-mounts on every navigation, so each screen eases in. The tab bar lives in
-// the layout and stays put.
+// Screens switch instantly, like a native tab bar. (A fade here played on
+// every tab change, dozens of times a day; Emil's review: frequent actions
+// get no animation.)
 export default function Template({ children }: { children: React.ReactNode }) {
-  return <div className="page-enter">{children}</div>
+  return <>{children}</>
 }
