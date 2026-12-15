@@ -90,6 +90,20 @@ export async function POST(request: Request) {
     }
   }
 
+  // Without measured_at we can't tell a new weigh-in from yesterday's reading
+  // sent again (the Shortcut runs when Xiaomi Home closes, even on days you
+  // didn't weigh in). If it exactly matches the latest saved reading, skip it
+  // rather than stamping an old reading with today's date.
+  if (!body.measured_at) {
+    const { data: latest } = await admin.from('body_measurements')
+      .select('weight_kg,body_fat_pct').eq('source', row.source)
+      .order('measured_at', { ascending: false }).limit(1).maybeSingle()
+    const same = (a: unknown, b: number | null) => (a == null && b == null) || (a != null && b != null && Math.abs(Number(a) - b) < 0.05)
+    if (latest && same(latest.weight_kg, weight) && same(latest.body_fat_pct, fat)) {
+      return NextResponse.json({ ok: true, duplicate: true, saved: null, note: 'Same as your last reading. Add measured_at to the Shortcut so repeats are told apart.' })
+    }
+  }
+
   // The Shortcut sends weight and body fat as separate samples. Apple Health
   // can stamp them a few seconds apart, so a reading within 2 minutes of an
   // existing one from the same source is the same weigh-in: fill in its gaps.
